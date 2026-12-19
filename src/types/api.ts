@@ -1,0 +1,139 @@
+export interface UserDto {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: UserDto;
+}
+
+export interface SessionDto {
+  id: string;
+  name: string;
+  eventType: string;
+  isDefault: boolean;
+  solveCount: number;
+  createdAt: string;
+}
+
+export type SolvePenalty = 'OK' | 'PLUS2' | 'DNF';
+
+export interface SolveDto {
+  id: string;
+  sessionId: string;
+  eventType: string;
+  rawMs: number;
+  penalty: SolvePenalty;
+  effectiveMs: number | null;
+  scramble: string;
+  comment?: string | null;
+  ao5Ms: number | null;
+  ao5Dnf: boolean;
+  ao12Ms: number | null;
+  ao12Dnf: boolean;
+  createdAt: string;
+}
+
+export interface SessionStatsDto {
+  totalSolves: number;
+  validSolves: number;
+  bestSingleMs: number | null;
+  worstSingleMs: number | null;
+  meanMs: number | null;
+  currentAo5Ms: number | null;
+  currentAo5Dnf: boolean;
+  bestAo5Ms: number | null;
+  currentAo12Ms: number | null;
+  currentAo12Dnf: boolean;
+  bestAo12Ms: number | null;
+  currentAo50Ms: number | null;
+  currentAo50Dnf: boolean;
+}
+
+export interface SessionSolvesResponse {
+  stats: SessionStatsDto;
+  solves: SolveDto[];
+}
+
+export interface PersonalRecordEntryDto {
+  solveId: string;
+  timeMs: number;
+  scramble: string;
+  sessionName: string;
+  createdAt: string;
+}
+
+export interface PersonalLeaderboardDto {
+  eventType: string;
+  totalSolves: number;
+  soloWins: number;
+  soloLosses: number;
+  bestSingleMs: number | null;
+  bestAo5Ms: number | null;
+  bestAo12Ms: number | null;
+  topSingles: PersonalRecordEntryDto[];
+  topAo5: PersonalRecordEntryDto[];
+  topAo12: PersonalRecordEntryDto[];
+}
+
+export interface GlobalLeaderboardEntryDto {
+  rank: number;
+  userId: string;
+  username: string;
+  displayName: string;
+  timeMs: number;
+  totalSolves: number;
+  soloWins: number;
+  updatedAt: string;
+}
+
+export interface SoloPlayerView {
+  userId: string;
+  displayName: string;
+  status: 'SCRAMBLING' | 'INSPECTING' | 'SOLVING' | 'DONE';
+  score: number;
+  submittedCurrentRound: boolean;
+}
+
+export interface SoloRoundRecord {
+  roundNumber: number;
+  scramble: string;
+  p1EffectiveMs: number | null;
+  p1Penalty: SolvePenalty;
+  p2EffectiveMs: number | null;
+  p2Penalty: SolvePenalty;
+  winnerId: string | null;
+}
+
+export interface SoloRoomSnapshot {
+  roomCode: string;
+  format: 'FIRST_TO_5' | 'BO5' | 'AO5';
+  status: 'WAITING' | 'IN_PROGRESS' | 'FINISHED';
+  currentRound: number;
+  currentScramble: string;
+  player1: SoloPlayerView;
+  player2: SoloPlayerView | null;
+  winnerId: string | null;
+  p1Ao5Ms: number | null;
+  p2Ao5Ms: number | null;
+  rounds: SoloRoundRecord[];
+}
+
+export interface MatchHistoryDto {
+  id: string;
+  roomCode: string;
+  format: string;
+  status: string;
+  player1Name: string;
+  player2Name: string;
+  player1Score: number;
+  player2Score: number;
+  winnerId: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  rounds: SoloRoundRecord[];
+}

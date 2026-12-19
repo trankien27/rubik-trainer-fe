@@ -1,0 +1,373 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Timer, Trophy, Swords, LogIn, LogOut, User as UserIcon } from 'lucide-react';
+import { api, getStoredToken, setStoredToken } from './lib/api';
+import { generateScramble3x3 } from './lib/cubeEngine';
+import { TimerView } from './components/TimerView';
+import { LeaderboardView } from './components/LeaderboardView';
+import { SoloBattleView } from './components/SoloBattleView';
+import { AuthModal } from './components/AuthModal';
+import type {
+  SessionDto,
+  SessionStatsDto,
+  SolveDto,
+  SolvePenalty,
+  UserDto,
+} from './types/api';
+
+const GUEST_SOLVES_KEY = 'rubik_trainer_guest_solves';
+
+const EMPTY_STATS: SessionStatsDto = {
+  totalSolves: 0,
+  validSolves: 0,
+  bestSingleMs: null,
+  worstSingleMs: null,
+  meanMs: null,
+  currentAo5Ms: null,
+  currentAo5Dnf: false,
+  bestAo5Ms: null,
+  currentAo12Ms: null,
+  currentAo12Dnf: false,
+  bestAo12Ms: null,
+  currentAo50Ms: null,
+  currentAo50Dnf: false,
+};
+
+function calcTrimmedAvg(values: (number | null)[]): { value: number | null; dnf: boolean } | null {
+  const n = values.length;
+  if (n < 3) return null;
+  const trim = n <= 12 ? 1 : Math.ceil(n * 0.05);
+  const dnfCount = values.filter((v) => v === null).length;
+  if (dnfCount > trim) return { value: null, dnf: true };
+  const sorted = values.map((v) => (v === null ? Number.MAX_SAFE_INTEGER : v)).sort((a, b) => a - b);
+  let sum = 0;
+  for (let i = trim; i < n - trim; i++) sum += sorted[i];
+  return { value: Math.round(sum / (n - 2 * trim)), dnf: false };
+}
+
+function recomputeGuestSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; stats: SessionStatsDto } {
+  const asc = [...solvesDesc].reverse();
+  const windowTimes: (number | null)[] = [];
+  const updatedAsc = asc.map((s, i) => {
+    const eff = s.penalty === 'DNF' ? null : s.penalty === 'PLUS2' ? s.rawMs + 2000 : s.rawMs;
+    windowTimes.push(eff);
+    const ao5 = i >= 4 ? calcTrimmedAvg(windowTimes.slice(i - 4, i + 1)) : null;
+    const ao12 = i >= 11 ? calcTrimmedAvg(windowTimes.slice(i - 11, i + 1)) : null;
+    return {
+      ...s,
+      effectiveMs: eff,
+      ao5Ms: ao5?.value ?? null,
+      ao5Dnf: ao5?.dnf ?? false,
+      ao12Ms: ao12?.value ?? null,
+      ao12Dnf: ao12?.dnf ?? false,
+    };
+  });
+
+  const desc = updatedAsc.reverse();
+  const valid = desc.map((s) => s.effectiveMs).filter((x): x is number => x !== null);
+  const ao5Vals = desc.map((s) => s.ao5Ms).filter((x): x is number => x !== null);
+  const ao12Vals = desc.map((s) => s.ao12Ms).filter((x): x is number => x !== null);
+  const latest = desc[0];
+
+  const stats: SessionStatsDto = {
+    totalSolves: desc.length,
+    validSolves: valid.length,
+    bestSingleMs: valid.length ? Math.min(...valid) : null,
+    worstSingleMs: valid.length ? Math.max(...valid) : null,
+    meanMs: valid.length ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : null,
+    currentAo5Ms: latest?.ao5Ms ?? null,
+    currentAo5Dnf: latest?.ao5Dnf ?? false,
+    bestAo5Ms: ao5Vals.length ? Math.min(...ao5Vals) : null,
+    currentAo12Ms: latest?.ao12Ms ?? null,
+    currentAo12Dnf: latest?.ao12Dnf ?? false,
+    bestAo12Ms: ao12Vals.length ? Math.min(...ao12Vals) : null,
+    currentAo50Ms: null,
+    currentAo50Dnf: false,
+  };
+
+  return { solves: desc, stats };
+}
+
+export default function App() {
+  const [tab, setTab] = useState<'timer' | 'leaderboard' | 'solo'>('timer');
+  const [user, setUser] = useState<UserDto | null>(null);
+  const [showAuth, setShowAuth] = useState(false);
+
+  const [scramble, setScramble] = useState(() => generateScramble3x3());
+  const [sessions, setSessions] = useState<SessionDto[]>([
+    { id: 'guest', name: '3x3x3 Local', eventType: '333', isDefault: true, solveCount: 0, createdAt: '' },
+  ]);
+  const [activeSessionId, setActiveSessionId] = useState('guest');
+  const [solves, setSolves] = useState<SolveDto[]>([]);
+  const [stats, setStats] = useState<SessionStatsDto>(EMPTY_STATS);
+
+  const loadGuestData = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(GUEST_SOLVES_KEY);
+      const parsed: SolveDto[] = raw ? JSON.parse(raw) : [];
+      const computed = recomputeGuestSolves(parsed);
+      setSolves(computed.solves);
+      setStats(computed.stats);
+      setSessions([
+        {
+          id: 'guest',
+          name: '3x3x3 Local',
+          eventType: '333',
+          isDefault: true,
+          solveCount: computed.solves.length,
+          createdAt: '',
+        },
+      ]);
+      setActiveSessionId('guest');
+    } catch {
+      setSolves([]);
+      setStats(EMPTY_STATS);
+    }
+  }, []);
+
+  const loadUserSessions = useCallback(async (preferredSessionId?: string) => {
+    const list = await api.getSessions();
+    setSessions(list);
+    const chosenId =
+      preferredSessionId && list.some((s) => s.id === preferredSessionId)
+        ? preferredSessionId
+        : list[0]?.id ?? '';
+    setActiveSessionId(chosenId);
+    if (chosenId) {
+      const res = await api.getSessionSolves(chosenId);
+      setSolves(res.solves);
+      setStats(res.stats);
+    }
+  }, []);
+
+  // Bootstrap auth on mount
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) {
+      loadGuestData();
+      return;
+    }
+    api
+      .me()
+      .then((u) => {
+        setUser(u);
+        return loadUserSessions();
+      })
+      .catch(() => {
+        setStoredToken(null);
+        loadGuestData();
+      });
+  }, [loadGuestData, loadUserSessions]);
+
+  async function handleSelectSession(id: string) {
+    setActiveSessionId(id);
+    if (!user) return;
+    const res = await api.getSessionSolves(id);
+    setSolves(res.solves);
+    setStats(res.stats);
+  }
+
+  async function handleCreateSession(name: string) {
+    if (!user) return;
+    const created = await api.createSession(name);
+    await loadUserSessions(created.id);
+  }
+
+  async function handleDeleteSession(id: string) {
+    if (!user) return;
+    await api.deleteSession(id);
+    await loadUserSessions();
+  }
+
+  async function handleSaveSolve(rawMs: number, penalty: SolvePenalty, usedScramble: string) {
+    if (!user) {
+      const next: SolveDto = {
+        id: crypto.randomUUID(),
+        sessionId: 'guest',
+        eventType: '333',
+        rawMs,
+        penalty,
+        effectiveMs: penalty === 'DNF' ? null : penalty === 'PLUS2' ? rawMs + 2000 : rawMs,
+        scramble: usedScramble,
+        ao5Ms: null,
+        ao5Dnf: false,
+        ao12Ms: null,
+        ao12Dnf: false,
+        createdAt: new Date().toISOString(),
+      };
+      const computed = recomputeGuestSolves([next, ...solves]);
+      setSolves(computed.solves);
+      setStats(computed.stats);
+      localStorage.setItem(GUEST_SOLVES_KEY, JSON.stringify(computed.solves));
+      setSessions((prev) => prev.map((s) => ({ ...s, solveCount: computed.solves.length })));
+      return;
+    }
+
+    await api.createSolve({
+      sessionId: activeSessionId,
+      rawMs,
+      penalty,
+      scramble: usedScramble,
+    });
+    const res = await api.getSessionSolves(activeSessionId);
+    setSolves(res.solves);
+    setStats(res.stats);
+    setSessions((prev) =>
+      prev.map((s) => (s.id === activeSessionId ? { ...s, solveCount: res.solves.length } : s))
+    );
+  }
+
+  async function handleUpdatePenalty(solveId: string, penalty: SolvePenalty) {
+    if (!user) {
+      const updated = solves.map((s) => (s.id === solveId ? { ...s, penalty } : s));
+      const computed = recomputeGuestSolves(updated);
+      setSolves(computed.solves);
+      setStats(computed.stats);
+      localStorage.setItem(GUEST_SOLVES_KEY, JSON.stringify(computed.solves));
+      return;
+    }
+    await api.updateSolve(solveId, { penalty });
+    const res = await api.getSessionSolves(activeSessionId);
+    setSolves(res.solves);
+    setStats(res.stats);
+  }
+
+  async function handleDeleteSolve(solveId: string) {
+    if (!user) {
+      const filtered = solves.filter((s) => s.id !== solveId);
+      const computed = recomputeGuestSolves(filtered);
+      setSolves(computed.solves);
+      setStats(computed.stats);
+      localStorage.setItem(GUEST_SOLVES_KEY, JSON.stringify(computed.solves));
+      setSessions((prev) => prev.map((s) => ({ ...s, solveCount: computed.solves.length })));
+      return;
+    }
+    await api.deleteSolve(solveId);
+    const res = await api.getSessionSolves(activeSessionId);
+    setSolves(res.solves);
+    setStats(res.stats);
+    setSessions((prev) =>
+      prev.map((s) => (s.id === activeSessionId ? { ...s, solveCount: res.solves.length } : s))
+    );
+  }
+
+  function handleLogout() {
+    setStoredToken(null);
+    setUser(null);
+    loadGuestData();
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Top Neo-Brutalist Navbar */}
+      <header className="sticky top-0 z-30 bg-white border-b-[2.5px] border-zinc-900 px-4 py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          {/* Brand Logo (Rubik 6-color mini grid) */}
+          <div className="flex items-center gap-2.5">
+            <div className="grid grid-cols-2 gap-0.5 p-1 bg-zinc-900 rounded-lg">
+              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
+              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3b82f6]" />
+              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#facc15]" />
+              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
+            </div>
+            <div>
+              <h1 className="text-base font-black tracking-tight leading-none">RUBIKTRAINER</h1>
+              <span className="text-[11px] font-bold text-zinc-500">WCA Timer • BXH • Solo 1v1</span>
+            </div>
+          </div>
+
+          {/* Main Navigation Pills */}
+          <nav className="flex items-center gap-2">
+            <button
+              onClick={() => setTab('timer')}
+              className={`neo-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 ${
+                tab === 'timer' ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-900'
+              }`}
+            >
+              <Timer className="w-4 h-4" /> Timer
+            </button>
+            <button
+              onClick={() => setTab('leaderboard')}
+              className={`neo-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 ${
+                tab === 'leaderboard' ? 'bg-[#facc15] text-zinc-900' : 'bg-white text-zinc-900'
+              }`}
+            >
+              <Trophy className="w-4 h-4" /> BXH
+            </button>
+            <button
+              onClick={() => setTab('solo')}
+              className={`neo-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 ${
+                tab === 'solo' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
+              }`}
+            >
+              <Swords className="w-4 h-4" /> Solo 1v1
+            </button>
+          </nav>
+
+          {/* Auth Controls */}
+          <div className="flex items-center gap-2">
+            {user ? (
+              <>
+                <div className="px-3 py-1.5 rounded-xl bg-[#fef08a] border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5">
+                  <UserIcon className="w-3.5 h-3.5" /> {user.displayName}
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="neo-btn bg-white px-2.5 py-1.5 text-xs flex items-center gap-1"
+                  title="Đăng xuất"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setShowAuth(true)}
+                className="neo-btn bg-[#22c55e] text-zinc-900 px-3.5 py-1.5 text-xs flex items-center gap-1.5"
+              >
+                <LogIn className="w-4 h-4" /> Đăng nhập
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-7xl w-full mx-auto p-4 flex-1">
+        {tab === 'timer' && (
+          <TimerView
+            sessions={sessions}
+            activeSessionId={activeSessionId}
+            onSelectSession={handleSelectSession}
+            onCreateSession={handleCreateSession}
+            onDeleteSession={handleDeleteSession}
+            scramble={scramble}
+            onNewScramble={() => setScramble(generateScramble3x3())}
+            solves={solves}
+            stats={stats}
+            onSaveSolve={handleSaveSolve}
+            onUpdatePenalty={handleUpdatePenalty}
+            onDeleteSolve={handleDeleteSolve}
+            isGuest={!user}
+          />
+        )}
+
+        {tab === 'leaderboard' && (
+          <LeaderboardView user={user} onRequireLogin={() => setShowAuth(true)} />
+        )}
+
+        {tab === 'solo' && (
+          <SoloBattleView user={user} onRequireLogin={() => setShowAuth(true)} />
+        )}
+      </main>
+
+      {showAuth && (
+        <AuthModal
+          onClose={() => setShowAuth(false)}
+          onSuccess={(u) => {
+            setUser(u);
+            void loadUserSessions();
+          }}
+        />
+      )}
+    </div>
+  );
+}

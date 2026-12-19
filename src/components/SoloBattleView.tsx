@@ -1,0 +1,454 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import * as signalR from '@microsoft/signalr';
+import { Swords, Copy, Check, LogOut, Trophy, History } from 'lucide-react';
+import { api, getStoredToken } from '../lib/api';
+import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
+import { useWcaTimer, type TimerPhase } from '../hooks/useWcaTimer';
+import { CubeNet2D } from './CubeNet2D';
+import type { MatchHistoryDto, SoloRoomSnapshot, SolvePenalty, UserDto } from '../types/api';
+
+interface SoloBattleViewProps {
+  user: UserDto | null;
+  onRequireLogin: () => void;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  SCRAMBLING: 'Đang tráo',
+  INSPECTING: 'Đang quan sát (15s)',
+  SOLVING: 'Đang giải...',
+  DONE: '✓ Đã xong (ẩn giờ)',
+};
+
+export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
+  const [connected, setConnected] = useState(false);
+  const [room, setRoom] = useState<SoloRoomSnapshot | null>(null);
+  const [format, setFormat] = useState<'FIRST_TO_5' | 'BO5' | 'AO5'>('FIRST_TO_5');
+  const [joinCode, setJoinCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [history, setHistory] = useState<MatchHistoryDto[]>([]);
+
+  const connRef = useRef<signalR.HubConnection | null>(null);
+  const roomRef = useRef<SoloRoomSnapshot | null>(null);
+  roomRef.current = room;
+
+  const loadHistory = useCallback(async () => {
+    if (!user) return;
+    try {
+      const data = await api.getMatchHistory();
+      setHistory(data);
+    } catch {
+      // ignore if offline
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    void loadHistory();
+
+    const apiBase = import.meta.env.VITE_API_URL || '';
+    const connection = new signalR.HubConnectionBuilder()
+      .withUrl(`${apiBase}/hubs/solo`, {
+        accessTokenFactory: () => getStoredToken() || '',
+      })
+      .withAutomaticReconnect()
+      .build();
+
+    connection.on('RoomStateUpdated', (snapshot: SoloRoomSnapshot) => {
+      setRoom(snapshot);
+      if (snapshot.status === 'FINISHED') {
+        void loadHistory();
+      }
+    });
+
+    connection.onreconnected(() => setConnected(true));
+    connection.onclose(() => setConnected(false));
+
+    connection
+      .start()
+      .then(() => {
+        setConnected(true);
+        setError(null);
+      })
+      .catch(() => {
+        setConnected(false);
+        setError('Không thể kết nối SignalR Hub (/hubs/solo). Kiểm tra Backend đã chạy chưa.');
+      });
+
+    connRef.current = connection;
+    return () => {
+      void connection.stop();
+      connRef.current = null;
+    };
+  }, [user, loadHistory]);
+
+  const meInRoom =
+    room && user
+      ? room.player1.userId === user.id
+        ? room.player1
+        : room.player2?.userId === user.id
+          ? room.player2
+          : null
+      : null;
+
+  const opponentInRoom =
+    room && user
+      ? room.player1.userId === user.id
+        ? room.player2
+        : room.player1
+      : null;
+
+  const canTimerRun =
+    !!room &&
+    room.status === 'IN_PROGRESS' &&
+    !!meInRoom &&
+    !meInRoom.submittedCurrentRound;
+
+  const handlePhaseChange = useCallback((phase: TimerPhase) => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current || activeRoom.status !== 'IN_PROGRESS') return;
+    if (phase === 'INSPECTING') {
+      void connRef.current.invoke('UpdateStatus', activeRoom.roomCode, 'INSPECTING').catch(() => {});
+    } else if (phase === 'RUNNING') {
+      void connRef.current.invoke('UpdateStatus', activeRoom.roomCode, 'SOLVING').catch(() => {});
+    }
+  }, []);
+
+  const handleSoloFinish = useCallback(async (rawMs: number, penalty: SolvePenalty) => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    try {
+      await connRef.current.invoke('SubmitSolve', activeRoom.roomCode, rawMs, penalty);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi gửi kết quả.');
+    }
+  }, []);
+
+  const {
+    phase,
+    elapsedMs,
+    inspectionLeft,
+    handlePressDown,
+    handlePressUp,
+  } = useWcaTimer({
+    inspectionEnabled: true,
+    soundEnabled: true,
+    disabled: !canTimerRun,
+    onPhaseChange: handlePhaseChange,
+    onFinish: handleSoloFinish,
+  });
+
+  async function handleCreateRoom() {
+    if (!connRef.current) return;
+    setError(null);
+    try {
+      const snap = await connRef.current.invoke<SoloRoomSnapshot>('CreateRoom', format);
+      setRoom(snap);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tạo phòng.');
+    }
+  }
+
+  async function handleJoinRoom(e: React.FormEvent) {
+    e.preventDefault();
+    if (!connRef.current || !joinCode.trim()) return;
+    setError(null);
+    try {
+      const snap = await connRef.current.invoke<SoloRoomSnapshot>('JoinRoom', joinCode.trim());
+      setRoom(snap);
+      setJoinCode('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể vào phòng.');
+    }
+  }
+
+  async function handleLeaveRoom() {
+    if (connRef.current && room) {
+      await connRef.current.invoke('LeaveRoom', room.roomCode).catch(() => {});
+    }
+    setRoom(null);
+  }
+
+  function copyCode() {
+    if (!room) return;
+    void navigator.clipboard.writeText(room.roomCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
+
+  if (!user) {
+    return (
+      <div className="neo-card p-8 text-center space-y-3">
+        <div className="inline-flex p-3 rounded-2xl bg-[#ef4444] text-white border-2 border-zinc-900">
+          <Swords className="w-7 h-7" />
+        </div>
+        <h2 className="text-xl font-black">Solo Đối Đầu 1v1 Realtime</h2>
+        <p className="text-xs font-bold text-zinc-600 max-w-md mx-auto">
+          Đăng nhập để tạo phòng có mã mời, đấu cùng scramble thời gian thực với bạn bè theo thể thức First to 5, BO5 hoặc Ao5 Battle.
+        </p>
+        <button onClick={onRequireLogin} className="neo-btn bg-[#ef4444] text-white px-5 py-2.5 text-xs">
+          Đăng nhập để vào đấu trường
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {error && (
+        <div className="neo-card p-3.5 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">{error}</div>
+      )}
+
+      {!room ? (
+        /* Lobby: Create or Join Room */
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="neo-card p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black flex items-center gap-2">
+                <Swords className="w-5 h-5 text-[#ef4444]" /> Tạo phòng Solo 1v1
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-lg border-2 border-zinc-900 text-[11px] font-black ${
+                  connected ? 'bg-[#22c55e]' : 'bg-zinc-200'
+                }`}
+              >
+                {connected ? '● ONLINE' : '○ OFFLINE'}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-extrabold mb-1.5">Chọn thể thức thi đấu</label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'FIRST_TO_5', label: 'First to 5' },
+                  { id: 'BO5', label: 'BO5 (Chạm 3)' },
+                  { id: 'AO5', label: 'Ao5 Battle' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFormat(opt.id as 'FIRST_TO_5' | 'BO5' | 'AO5')}
+                    className={`neo-btn py-2 text-xs ${
+                      format === opt.id ? 'bg-[#facc15] text-zinc-900' : 'bg-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              onClick={handleCreateRoom}
+              disabled={!connected}
+              className="neo-btn w-full py-3 bg-[#ef4444] text-white text-sm"
+            >
+              Tạo phòng &amp; Lấy mã mời
+            </button>
+          </div>
+
+          <div className="neo-card-yellow p-5 space-y-4">
+            <h2 className="text-lg font-black">Tham gia bằng mã phòng</h2>
+            <p className="text-xs font-bold text-zinc-700">
+              Nhập mã 6 ký tự từ đối thủ để vào phòng và nhận chung Scramble ngay lập tức.
+            </p>
+            <form onSubmit={handleJoinRoom} className="space-y-3">
+              <input
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                placeholder="VD: RBK492"
+                maxLength={8}
+                className="neo-input w-full font-mono text-lg tracking-widest uppercase text-center"
+              />
+              <button
+                type="submit"
+                disabled={!connected || !joinCode.trim()}
+                className="neo-btn w-full py-3 bg-[#3b82f6] text-white text-sm"
+              >
+                Vào phòng chiến ngay
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : (
+        /* Active 1v1 Battle Arena */
+        <div className="space-y-4">
+          <div className="neo-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="px-3 py-1 rounded-lg bg-[#ef4444] text-white border-2 border-zinc-900 font-mono font-black text-sm">
+                PHÒNG #{room.roomCode}
+              </span>
+              <button onClick={copyCode} className="neo-btn bg-white px-2.5 py-1 text-xs flex items-center gap-1">
+                {copied ? <Check className="w-3.5 h-3.5 text-[#16a34a]" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? 'Đã chép mã' : 'Chép mã mời'}
+              </button>
+              <span className="text-xs font-black text-zinc-600">
+                Thể thức: {room.format} • Ván {room.currentRound}
+              </span>
+            </div>
+            <button
+              onClick={handleLeaveRoom}
+              className="neo-btn bg-white text-[#ef4444] px-3 py-1.5 text-xs flex items-center gap-1"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Rời phòng
+            </button>
+          </div>
+
+          {room.status === 'WAITING' ? (
+            <div className="neo-card-yellow p-10 text-center space-y-3">
+              <div className="text-sm font-black uppercase">Đang chờ đối thủ vào phòng...</div>
+              <div className="text-4xl font-mono font-black tracking-widest">{room.roomCode}</div>
+              <p className="text-xs font-bold text-zinc-700">
+                Gửi mã trên cho bạn bè để bắt đầu trận Solo 1v1!
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Scoreboard Left (Me) */}
+              <div className="lg:col-span-3 neo-card p-4 text-center flex flex-col justify-between bg-[#dcfce7]">
+                <div className="text-xs font-black uppercase text-zinc-700">BẠN ({meInRoom?.displayName})</div>
+                <div className="text-6xl font-mono font-black my-3">{meInRoom?.score ?? 0}</div>
+                <div className="px-2.5 py-1 rounded-lg bg-white border-2 border-zinc-900 text-xs font-black">
+                  {STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']}
+                </div>
+              </div>
+
+              {/* Center Arena: Shared Scramble + Timer */}
+              <div className="lg:col-span-6 neo-card p-5 flex flex-col items-center justify-between gap-4">
+                {room.status === 'FINISHED' ? (
+                  <div className="py-8 text-center space-y-3">
+                    <Trophy className="w-12 h-12 mx-auto text-[#facc15]" />
+                    <h3 className="text-2xl font-black">
+                      {room.winnerId === user.id
+                        ? 'CHÚC MỪNG! BẠN ĐÃ CHIẾN THẮNG!'
+                        : room.winnerId === null
+                          ? 'TRẬN ĐẤU HÒA!'
+                          : 'BẠN ĐÃ THUA TRẬN NÀY!'}
+                    </h3>
+                    {room.format === 'AO5' && (
+                      <p className="text-sm font-mono font-bold">
+                        Ao5: {formatMs(room.p1Ao5Ms)}s vs {formatMs(room.p2Ao5Ms)}s
+                      </p>
+                    )}
+                    <button onClick={handleLeaveRoom} className="neo-btn bg-[#3b82f6] text-white px-5 py-2 text-xs">
+                      Quay lại sảnh Solo
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="w-full p-2.5 rounded-xl bg-[#fef9c3] border-2 border-zinc-900 text-center font-mono font-extrabold text-sm">
+                      {room.currentScramble}
+                    </div>
+
+                    <div
+                      onPointerDown={handlePressDown}
+                      onPointerUp={handlePressUp}
+                      className="w-full py-6 text-center select-none touch-none cursor-pointer"
+                    >
+                      <div
+                        className={`text-6xl md:text-7xl font-mono font-black tab-nums ${
+                          phase === 'HOLDING'
+                            ? 'text-[#ef4444]'
+                            : phase === 'READY'
+                              ? 'text-[#16a34a]'
+                              : phase === 'INSPECTING'
+                                ? 'text-[#f97316]'
+                                : 'text-zinc-900'
+                        }`}
+                      >
+                        {meInRoom?.submittedCurrentRound
+                          ? 'DONE'
+                          : phase === 'INSPECTING'
+                            ? `${Math.max(0, inspectionLeft)}`
+                            : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
+                      </div>
+                      <p className="text-xs font-bold text-zinc-600 mt-2">
+                        {meInRoom?.submittedCurrentRound
+                          ? 'Đã gửi kết quả! Đang chờ đối thủ hoàn thành...'
+                          : 'Nhấn Space / Chạm để bắt đầu Inspection 15s & bấm giờ'}
+                      </p>
+                    </div>
+
+                    <CubeNet2D scramble={room.currentScramble} stickerSize={12} />
+                  </>
+                )}
+              </div>
+
+              {/* Scoreboard Right (Opponent) */}
+              <div className="lg:col-span-3 neo-card p-4 text-center flex flex-col justify-between bg-[#fee2e2]">
+                <div className="text-xs font-black uppercase text-zinc-700">
+                  ĐỐI THỦ ({opponentInRoom?.displayName ?? '...'})
+                </div>
+                <div className="text-6xl font-mono font-black my-3">{opponentInRoom?.score ?? 0}</div>
+                <div className="px-2.5 py-1 rounded-lg bg-white border-2 border-zinc-900 text-xs font-black">
+                  {STATUS_LABELS[opponentInRoom?.status ?? 'SCRAMBLING']}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Rounds Log */}
+          {room.rounds.length > 0 && (
+            <div className="neo-card p-4">
+              <h3 className="text-xs font-black uppercase mb-2">Diễn biến các ván</h3>
+              <div className="space-y-1.5 text-xs font-mono">
+                {room.rounds.map((r) => (
+                  <div
+                    key={r.roundNumber}
+                    className="flex flex-wrap items-center justify-between px-3 py-2 rounded-lg bg-[#fef9c3] border-2 border-zinc-900 font-bold"
+                  >
+                    <span>Ván #{r.roundNumber}</span>
+                    <span>
+                      {room.player1.displayName}: <strong>{formatSolveDisplay(r.p1EffectiveMs, r.p1Penalty)}</strong> vs{' '}
+                      {room.player2?.displayName}: <strong>{formatSolveDisplay(r.p2EffectiveMs, r.p2Penalty)}</strong>
+                    </span>
+                    <span className="text-[#16a34a]">
+                      {r.winnerId === null
+                        ? 'Hòa'
+                        : r.winnerId === room.player1.userId
+                          ? `${room.player1.displayName} thắng`
+                          : `${room.player2?.displayName} thắng`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Match History */}
+      {history.length > 0 && (
+        <div className="neo-card p-4">
+          <h3 className="text-sm font-black flex items-center gap-1.5 mb-3">
+            <History className="w-4 h-4" /> Lịch sử đối đầu gần đây
+          </h3>
+          <div className="space-y-2 text-xs">
+            {history.map((m) => (
+              <div
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border-2 border-zinc-900 font-bold"
+              >
+                <span className="font-mono text-zinc-500">#{m.roomCode} ({m.format})</span>
+                <span>
+                  {m.player1Name}{' '}
+                  <strong className="font-mono text-sm mx-1">
+                    {m.player1Score} - {m.player2Score}
+                  </strong>{' '}
+                  {m.player2Name}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded border border-zinc-900 ${
+                    m.winnerId === user.id ? 'bg-[#22c55e]' : m.winnerId ? 'bg-[#fee2e2]' : 'bg-zinc-200'
+                  }`}
+                >
+                  {m.winnerId === user.id ? 'THẮNG' : m.winnerId ? 'THUA' : 'HÒA'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
