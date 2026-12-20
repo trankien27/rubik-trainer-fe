@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as signalR from '@microsoft/signalr';
 import { Swords, Copy, Check, LogOut, Trophy, History, Globe, Monitor } from 'lucide-react';
 import { api, getStoredToken } from '../lib/api';
+import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
 import { useWcaTimer, type TimerPhase } from '../hooks/useWcaTimer';
 import { CubeNet2D } from './CubeNet2D';
@@ -124,6 +125,19 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
         ? room.player2
         : room.player1
       : null;
+
+  const isRoomAo5 = room?.format === 'AO5';
+  const amIPlayer1 = Boolean(room && user && room.player1.userId === user.id);
+  const myAo5Summary =
+    isRoomAo5 && room
+      ? evaluateWcaAo5(room.rounds.map((r) => (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs)))
+      : null;
+  const oppAo5Summary =
+    isRoomAo5 && room
+      ? evaluateWcaAo5(room.rounds.map((r) => (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs)))
+      : null;
+  const myAo5FinishedMs = room ? (amIPlayer1 ? room.p1Ao5Ms : room.p2Ao5Ms) : null;
+  const oppAo5FinishedMs = room ? (amIPlayer1 ? room.p2Ao5Ms : room.p1Ao5Ms) : null;
 
   const canTimerRun =
     !!room &&
@@ -286,7 +300,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                 {[
                   { id: 'FIRST_TO_5', label: 'First to 5' },
                   { id: 'BO5', label: 'BO5 (Chạm 3)' },
-                  { id: 'AO5', label: 'Ao5 Battle' },
+                  { id: 'AO5', label: 'Ao5 (WCA 5 ván)' },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -300,6 +314,11 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                   </button>
                 ))}
               </div>
+              {format === 'AO5' && (
+                <p className="text-[11px] font-bold text-zinc-600 mt-1.5">
+                  Chuẩn WCA: Đấu đủ 5 ván, bỏ 1 nhanh nhất &amp; 1 chậm nhất, lấy trung bình 3 ván giữa (hòa Ao5 xét Best Single).
+                </p>
+              )}
             </div>
 
             <button
@@ -347,7 +366,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                 {copied ? 'Đã chép mã' : 'Chép mã mời'}
               </button>
               <span className="text-xs font-black text-zinc-600">
-                Thể thức: {room.format} • Ván {room.currentRound}
+                Thể thức: {isRoomAo5 ? 'Ao5 (WCA)' : room.format} • Ván {isRoomAo5 ? `${Math.min(room.currentRound, 5)}/5` : room.currentRound}
               </span>
             </div>
             <button
@@ -374,7 +393,13 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                   <div className="text-[10px] font-black uppercase text-zinc-700 truncate">
                     BẠN ({meInRoom?.displayName})
                   </div>
-                  <div className="text-3xl font-mono font-black my-1">{meInRoom?.score ?? 0}</div>
+                  <div className="text-2xl font-mono font-black my-1 tab-nums">
+                    {isRoomAo5 && myAo5Summary
+                      ? myAo5Summary.count === 5
+                        ? formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)
+                        : `${myAo5Summary.count}/5 ván`
+                      : meInRoom?.score ?? 0}
+                  </div>
                   <div className="px-2 py-0.5 rounded-md bg-white border-2 border-zinc-900 text-[10px] font-black truncate">
                     {STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']}
                   </div>
@@ -383,7 +408,13 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                   <div className="text-[10px] font-black uppercase text-zinc-700 truncate">
                     ĐỐI THỦ ({opponentInRoom?.displayName ?? '...'})
                   </div>
-                  <div className="text-3xl font-mono font-black my-1">{opponentInRoom?.score ?? 0}</div>
+                  <div className="text-2xl font-mono font-black my-1 tab-nums">
+                    {isRoomAo5 && oppAo5Summary
+                      ? oppAo5Summary.count === 5
+                        ? formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)
+                        : `${oppAo5Summary.count}/5 ván`
+                      : opponentInRoom?.score ?? 0}
+                  </div>
                   <div className="px-2 py-0.5 rounded-md bg-white border-2 border-zinc-900 text-[10px] font-black truncate">
                     {STATUS_LABELS[opponentInRoom?.status ?? 'SCRAMBLING']}
                   </div>
@@ -393,7 +424,45 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
               {/* Scoreboard Left (Me - Desktop) */}
               <div className="hidden lg:flex lg:col-span-3 neo-card p-4 text-center flex-col justify-between bg-[#dcfce7]">
                 <div className="text-xs font-black uppercase text-zinc-700">BẠN ({meInRoom?.displayName})</div>
-                <div className="text-6xl font-mono font-black my-3">{meInRoom?.score ?? 0}</div>
+                {isRoomAo5 && myAo5Summary ? (
+                  <div className="my-3 space-y-2">
+                    <div className="text-[11px] font-black uppercase text-zinc-600">Chuẩn WCA Ao5</div>
+                    <div className="text-3xl font-mono font-black tab-nums">
+                      {myAo5Summary.count === 5
+                        ? formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)
+                        : `${myAo5Summary.count}/5 ván`}
+                    </div>
+                    {myAo5Summary.count === 4 && (
+                      <div className="text-[11px] font-mono font-bold text-zinc-700">
+                        BPA: {formatAo5Value(myAo5Summary.bpaMs, myAo5Summary.bpaDnf)} • WPA:{' '}
+                        {formatAo5Value(myAo5Summary.wpaMs, myAo5Summary.wpaDnf)}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-5 gap-1">
+                      {[0, 1, 2, 3, 4].map((idx) => {
+                        const r = room.rounds[idx];
+                        const eff = r ? (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs) : undefined;
+                        const pen = r ? (amIPlayer1 ? r.p1Penalty : r.p2Penalty) : 'OK';
+                        const dropped =
+                          myAo5Summary.count === 5 &&
+                          (myAo5Summary.bestIndex === idx || myAo5Summary.worstIndex === idx);
+                        const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
+                        return (
+                          <div
+                            key={idx}
+                            className={`px-1 py-0.5 rounded border border-zinc-900 font-mono text-[10px] font-black truncate ${
+                              !r ? 'bg-white/60 text-zinc-400' : dropped ? 'bg-zinc-200 text-zinc-500 line-through' : 'bg-white'
+                            }`}
+                          >
+                            {dropped ? `(${txt})` : txt}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-6xl font-mono font-black my-3">{meInRoom?.score ?? 0}</div>
+                )}
                 <div className="px-2.5 py-1 rounded-lg bg-white border-2 border-zinc-900 text-xs font-black">
                   {STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']}
                 </div>
@@ -411,10 +480,16 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                           ? 'TRẬN ĐẤU HÒA!'
                           : 'BẠN ĐÃ THUA TRẬN NÀY!'}
                     </h3>
-                    {room.format === 'AO5' && (
-                      <p className="text-sm font-mono font-bold">
-                        Ao5: {formatMs(room.p1Ao5Ms)}s vs {formatMs(room.p2Ao5Ms)}s
-                      </p>
+                    {room.format === 'AO5' && myAo5Summary && oppAo5Summary && (
+                      <div className="space-y-1">
+                        <p className="text-lg font-mono font-black tab-nums">
+                          Ao5: {formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)} vs{' '}
+                          {formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)}
+                        </p>
+                        <p className="text-[11px] font-bold text-zinc-600">
+                          Chuẩn WCA: bỏ 1 nhanh nhất &amp; 1 chậm nhất, trung bình 3 ván giữa (hòa Ao5 xét Best Single).
+                        </p>
+                      </div>
                     )}
                     <button onClick={handleLeaveRoom} className="neo-btn bg-[#3b82f6] text-white px-5 py-2 text-xs">
                       Quay lại sảnh Solo
@@ -465,7 +540,45 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                 <div className="text-xs font-black uppercase text-zinc-700">
                   ĐỐI THỦ ({opponentInRoom?.displayName ?? '...'})
                 </div>
-                <div className="text-6xl font-mono font-black my-3">{opponentInRoom?.score ?? 0}</div>
+                {isRoomAo5 && oppAo5Summary ? (
+                  <div className="my-3 space-y-2">
+                    <div className="text-[11px] font-black uppercase text-zinc-600">Chuẩn WCA Ao5</div>
+                    <div className="text-3xl font-mono font-black tab-nums">
+                      {oppAo5Summary.count === 5
+                        ? formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)
+                        : `${oppAo5Summary.count}/5 ván`}
+                    </div>
+                    {oppAo5Summary.count === 4 && (
+                      <div className="text-[11px] font-mono font-bold text-zinc-700">
+                        BPA: {formatAo5Value(oppAo5Summary.bpaMs, oppAo5Summary.bpaDnf)} • WPA:{' '}
+                        {formatAo5Value(oppAo5Summary.wpaMs, oppAo5Summary.wpaDnf)}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-5 gap-1">
+                      {[0, 1, 2, 3, 4].map((idx) => {
+                        const r = room.rounds[idx];
+                        const eff = r ? (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs) : undefined;
+                        const pen = r ? (amIPlayer1 ? r.p2Penalty : r.p1Penalty) : 'OK';
+                        const dropped =
+                          oppAo5Summary.count === 5 &&
+                          (oppAo5Summary.bestIndex === idx || oppAo5Summary.worstIndex === idx);
+                        const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
+                        return (
+                          <div
+                            key={idx}
+                            className={`px-1 py-0.5 rounded border border-zinc-900 font-mono text-[10px] font-black truncate ${
+                              !r ? 'bg-white/60 text-zinc-400' : dropped ? 'bg-zinc-200 text-zinc-500 line-through' : 'bg-white'
+                            }`}
+                          >
+                            {dropped ? `(${txt})` : txt}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-6xl font-mono font-black my-3">{opponentInRoom?.score ?? 0}</div>
+                )}
                 <div className="px-2.5 py-1 rounded-lg bg-white border-2 border-zinc-900 text-xs font-black">
                   {STATUS_LABELS[opponentInRoom?.status ?? 'SCRAMBLING']}
                 </div>

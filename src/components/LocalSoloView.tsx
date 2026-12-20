@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { CubeNet2D } from './CubeNet2D';
 import { useDualWcaTimer, type DualPlayerTimerState } from '../hooks/useDualWcaTimer';
+import { evaluateWcaAo5, formatAo5Value, resolveWcaAo5Match } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay, generateScramble3x3 } from '../lib/cubeEngine';
 import type { SolvePenalty, UserDto } from '../types/api';
 
@@ -59,6 +60,9 @@ interface LocalMatchHistoryItem {
   p2Score: number;
   p1Ao5Ms: number | null;
   p2Ao5Ms: number | null;
+  p1Ao5Dnf?: boolean;
+  p2Ao5Dnf?: boolean;
+  ao5Reason?: 'ao5' | 'best_single' | 'draw';
   winner: 'p1' | 'p2' | 'draw';
   finishedAt: string;
 }
@@ -68,14 +72,6 @@ const LOCAL_HISTORY_KEY = 'rubik_trainer_local_solo_history';
 function calcEffectiveMs(rawMs: number | null, penalty: SolvePenalty): number | null {
   if (rawMs === null || penalty === 'DNF') return null;
   return penalty === 'PLUS2' ? rawMs + 2000 : rawMs;
-}
-
-function calcAo5(values: (number | null)[]): number | null {
-  if (values.length < 5) return null;
-  const dnfs = values.filter((v) => v === null).length;
-  if (dnfs > 1) return null;
-  const sorted = values.map((v) => (v === null ? Number.MAX_SAFE_INTEGER : v)).sort((a, b) => a - b);
-  return Math.round((sorted[1] + sorted[2] + sorted[3]) / 3);
 }
 
 function resolveRoundWinner(p1Ms: number | null, p2Ms: number | null): 'p1' | 'p2' | 'draw' {
@@ -118,6 +114,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
   const [rounds, setRounds] = useState<LocalRoundRecord[]>([]);
   const [p1Ao5Ms, setP1Ao5Ms] = useState<number | null>(null);
   const [p2Ao5Ms, setP2Ao5Ms] = useState<number | null>(null);
+  const [ao5WinReason, setAo5WinReason] = useState<'ao5' | 'best_single' | 'draw' | null>(null);
   const [matchWinner, setMatchWinner] = useState<'p1' | 'p2' | 'draw' | null>(null);
   const [show2DCube, setShow2DCube] = useState(false);
   const [history, setHistory] = useState<LocalMatchHistoryItem[]>(loadHistory);
@@ -168,6 +165,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
     setRounds([]);
     setP1Ao5Ms(null);
     setP2Ao5Ms(null);
+    setAo5WinReason(null);
     setMatchWinner(null);
   }
 
@@ -205,6 +203,9 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
     let finalWinner: 'p1' | 'p2' | 'draw' | null = null;
     let ao5P1: number | null = null;
     let ao5P2: number | null = null;
+    let ao5P1Dnf = false;
+    let ao5P2Dnf = false;
+    let winReason: 'ao5' | 'best_single' | 'draw' | undefined = undefined;
 
     if (format === 'FIRST_TO_5' && (nextP1Score >= 5 || nextP2Score >= 5)) {
       finished = true;
@@ -214,11 +215,19 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
       finalWinner = nextP1Score >= 3 ? 'p1' : 'p2';
     } else if (format === 'AO5' && nextRounds.length >= 5) {
       finished = true;
-      ao5P1 = calcAo5(nextRounds.map((r) => r.p1EffectiveMs));
-      ao5P2 = calcAo5(nextRounds.map((r) => r.p2EffectiveMs));
+      const ao5Result = resolveWcaAo5Match(
+        nextRounds.map((r) => r.p1EffectiveMs),
+        nextRounds.map((r) => r.p2EffectiveMs)
+      );
+      ao5P1 = ao5Result.p1.ao5Ms;
+      ao5P2 = ao5Result.p2.ao5Ms;
+      ao5P1Dnf = ao5Result.p1.isDnf;
+      ao5P2Dnf = ao5Result.p2.isDnf;
+      winReason = ao5Result.reason;
       setP1Ao5Ms(ao5P1);
       setP2Ao5Ms(ao5P2);
-      finalWinner = resolveRoundWinner(ao5P1, ao5P2);
+      setAo5WinReason(ao5Result.reason);
+      finalWinner = ao5Result.winner;
     }
 
     if (finished && finalWinner) {
@@ -234,6 +243,9 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
         p2Score: nextP2Score,
         p1Ao5Ms: ao5P1,
         p2Ao5Ms: ao5P2,
+        p1Ao5Dnf: ao5P1Dnf,
+        p2Ao5Dnf: ao5P2Dnf,
+        ao5Reason: winReason,
         winner: finalWinner,
         finishedAt: new Date().toISOString(),
       });
@@ -409,7 +421,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                   [
                     { id: 'BO5', label: 'BO5 (Chạm 3)' },
                     { id: 'FIRST_TO_5', label: 'First to 5' },
-                    { id: 'AO5', label: 'Ao5 Battle' },
+                    { id: 'AO5', label: 'Ao5 (WCA 5 ván)' },
                     { id: 'FREE', label: 'Tự do' },
                   ] as const
                 ).map((opt) => (
@@ -425,6 +437,11 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                   </button>
                 ))}
               </div>
+              {format === 'AO5' && (
+                <p className="text-[11px] font-bold text-zinc-600 pt-0.5">
+                  Chuẩn WCA: Đấu đủ 5 ván, bỏ 1 nhanh nhất &amp; 1 chậm nhất, lấy trung bình 3 ván giữa (hòa Ao5 xét Best Single).
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -544,7 +561,9 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                   <span>
                     {m.p1Name}{' '}
                     <strong className="font-mono text-sm mx-1">
-                      {m.p1Score} - {m.p2Score}
+                      {m.format === 'AO5'
+                        ? `${formatAo5Value(m.p1Ao5Ms, Boolean(m.p1Ao5Dnf))} vs ${formatAo5Value(m.p2Ao5Ms, Boolean(m.p2Ao5Dnf))}`
+                        : `${m.p1Score} - ${m.p2Score}`}
                     </strong>{' '}
                     {m.p2Name}
                   </span>
@@ -571,23 +590,37 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
   const diffMs =
     bothDone && p1EffMs !== null && p2EffMs !== null ? Math.abs(p1EffMs - p2EffMs) : null;
 
+  const isAo5 = format === 'AO5';
+  const p1Ao5Summary = isAo5 ? evaluateWcaAo5(rounds.map((r) => r.p1EffectiveMs)) : null;
+  const p2Ao5Summary = isAo5 ? evaluateWcaAo5(rounds.map((r) => r.p2EffectiveMs)) : null;
+
   return (
     <div className="space-y-3 md:space-y-4">
-      {/* Top Scoreboard Bar (Mẫu 1) */}
+      {/* Top Scoreboard Bar */}
       <div className="neo-card p-3 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="px-2.5 py-1 rounded-lg bg-[#22c55e] border-2 border-zinc-900 font-black text-xs">
             {safeP1Name}
           </span>
-          <span className="font-mono font-black text-xl px-1 tab-nums">
-            {p1Score} - {p2Score}
-          </span>
+          {isAo5 ? (
+            <span className="px-2.5 py-1 rounded-lg bg-[#fef08a] border-2 border-zinc-900 font-mono font-black text-xs tab-nums">
+              {matchFinished
+                ? `Ao5: ${formatAo5Value(p1Ao5Ms, Boolean(p1Ao5Summary?.isDnf))} vs ${formatAo5Value(p2Ao5Ms, Boolean(p2Ao5Summary?.isDnf))}`
+                : `WCA Ao5 • Ván ${Math.min(currentRound, 5)}/5`}
+            </span>
+          ) : (
+            <span className="font-mono font-black text-xl px-1 tab-nums">
+              {p1Score} - {p2Score}
+            </span>
+          )}
           <span className="px-2.5 py-1 rounded-lg bg-[#ef4444] text-white border-2 border-zinc-900 font-black text-xs">
             {safeP2Name}
           </span>
-          <span className="text-xs font-black text-zinc-600 ml-1">
-            {formatLabel} • Ván #{currentRound}
-          </span>
+          {!isAo5 && (
+            <span className="text-xs font-black text-zinc-600 ml-1">
+              {formatLabel} • Ván #{currentRound}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -618,9 +651,58 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
         </div>
       </div>
 
+      {/* Live WCA Ao5 5-Solve Strip (only for AO5 format) */}
+      {isAo5 && p1Ao5Summary && p2Ao5Summary && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {[
+            { name: safeP1Name, bg: 'bg-[#dcfce7]', summary: p1Ao5Summary, side: 'p1' as const },
+            { name: safeP2Name, bg: 'bg-[#fee2e2]', summary: p2Ao5Summary, side: 'p2' as const },
+          ].map((row) => (
+            <div key={row.side} className={`neo-card-sm p-2.5 ${row.bg} space-y-1.5`}>
+              <div className="flex items-center justify-between gap-2 text-xs font-black">
+                <span className="truncate">{row.name}</span>
+                <span className="font-mono tab-nums">
+                  {row.summary.count === 5
+                    ? `Ao5: ${formatAo5Value(row.summary.ao5Ms, row.summary.isDnf)}`
+                    : row.summary.count === 4
+                      ? `BPA: ${formatAo5Value(row.summary.bpaMs, row.summary.bpaDnf)} • WPA: ${formatAo5Value(row.summary.wpaMs, row.summary.wpaDnf)}`
+                      : `${row.summary.count}/5 ván`}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {[0, 1, 2, 3, 4].map((idx) => {
+                  const rec = rounds[idx];
+                  const isDropped =
+                    row.summary.count === 5 &&
+                    (row.summary.bestIndex === idx || row.summary.worstIndex === idx);
+                  const eff = rec ? (row.side === 'p1' ? rec.p1EffectiveMs : rec.p2EffectiveMs) : undefined;
+                  const pen = rec ? (row.side === 'p1' ? rec.p1Penalty : rec.p2Penalty) : 'OK';
+                  const text = rec ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
+                  return (
+                    <div
+                      key={idx}
+                      className={`px-1 py-1 rounded border border-zinc-900 text-center font-mono text-[11px] font-black tab-nums truncate ${
+                        !rec
+                          ? 'bg-white/60 text-zinc-400'
+                          : isDropped
+                            ? 'bg-zinc-200 text-zinc-500 line-through'
+                            : 'bg-white text-zinc-900'
+                      }`}
+                      title={isDropped ? 'Ván bị bỏ (Best/Worst theo luật WCA Ao5)' : undefined}
+                    >
+                      {isDropped ? `(${text})` : text}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {matchFinished ? (
         /* Match Finished Celebration */
-        <div className="neo-card-yellow p-8 text-center space-y-4">
+        <div className="neo-card-yellow p-6 md:p-8 text-center space-y-4">
           <Trophy className="w-14 h-14 mx-auto text-[#ca8a04]" />
           <h3 className="text-2xl md:text-3xl font-black">
             {matchWinner === 'p1'
@@ -629,13 +711,24 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                 ? `🏆 ${safeP2Name.toUpperCase()} CHIẾN THẮNG!`
                 : '🤝 TRẬN ĐẤU HÒA!'}
           </h3>
-          <div className="text-3xl font-mono font-black">
-            {p1Score} - {p2Score}
-          </div>
-          {format === 'AO5' && (
-            <p className="text-sm font-mono font-bold">
-              Ao5: {safeP1Name} ({formatMs(p1Ao5Ms)}) vs {safeP2Name} ({formatMs(p2Ao5Ms)})
-            </p>
+          {isAo5 && p1Ao5Summary && p2Ao5Summary ? (
+            <div className="space-y-1.5">
+              <div className="text-2xl md:text-3xl font-mono font-black tab-nums">
+                {formatAo5Value(p1Ao5Ms, p1Ao5Summary.isDnf)} vs {formatAo5Value(p2Ao5Ms, p2Ao5Summary.isDnf)}
+              </div>
+              <p className="text-xs font-bold text-zinc-700">
+                Chuẩn WCA Ao5: bỏ 1 ván nhanh nhất &amp; 1 ván chậm nhất, tính trung bình 3 ván giữa.
+              </p>
+              {ao5WinReason === 'best_single' && (
+                <p className="text-xs font-black text-[#1d4ed8]">
+                  Phân thắng bại bằng Tie-breaker Best Single: {safeP1Name} ({formatMs(p1Ao5Summary.bestSingleMs)}s) vs {safeP2Name} ({formatMs(p2Ao5Summary.bestSingleMs)}s)
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="text-3xl font-mono font-black">
+              {p1Score} - {p2Score}
+            </div>
           )}
           <div className="flex flex-wrap justify-center gap-2 pt-2">
             <button onClick={startMatch} className="neo-btn bg-[#22c55e] px-5 py-2.5 text-xs">
@@ -823,20 +916,32 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
           {bothDone && (
             <div className="neo-card p-3.5 bg-[#fef08a] flex flex-wrap items-center justify-between gap-3">
               <div className="text-sm font-black">
-                {pendingRoundWinner === 'p1'
-                  ? `🎉 ${safeP1Name} thắng ván #${currentRound}${diffMs !== null ? ` (-${formatMs(diffMs)}s)` : ''}`
-                  : pendingRoundWinner === 'p2'
-                    ? `🎉 ${safeP2Name} thắng ván #${currentRound}${diffMs !== null ? ` (-${formatMs(diffMs)}s)` : ''}`
-                    : `🤝 Ván #${currentRound} hòa!`}
-                <span className="block text-[11px] font-bold text-zinc-700">
-                  Kiểm tra +2 / DNF cho 2 bên rồi bấm tiếp tục để cộng điểm.
-                </span>
+                {isAo5 ? (
+                  <>
+                    ✅ Hoàn thành ván #{currentRound}/5
+                    <span className="block text-[11px] font-bold text-zinc-700">
+                      Kiểm tra +2 / DNF cho 2 bên rồi bấm tiếp tục để ghi nhận vào chuỗi Ao5 (không cộng điểm từng ván).
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {pendingRoundWinner === 'p1'
+                      ? `🎉 ${safeP1Name} thắng ván #${currentRound}${diffMs !== null ? ` (-${formatMs(diffMs)}s)` : ''}`
+                      : pendingRoundWinner === 'p2'
+                        ? `🎉 ${safeP2Name} thắng ván #${currentRound}${diffMs !== null ? ` (-${formatMs(diffMs)}s)` : ''}`
+                        : `🤝 Ván #${currentRound} hòa!`}
+                    <span className="block text-[11px] font-bold text-zinc-700">
+                      Kiểm tra +2 / DNF cho 2 bên rồi bấm tiếp tục để cộng điểm.
+                    </span>
+                  </>
+                )}
               </div>
               <button
                 onClick={commitRoundAndContinue}
                 className="neo-btn bg-[#3b82f6] text-white px-5 py-2.5 text-xs flex items-center gap-1.5"
               >
-                Ván tiếp theo (Space) <ArrowRight className="w-4 h-4" />
+                {isAo5 && currentRound >= 5 ? 'Chốt ván 5/5 & Tính Ao5 (Space)' : 'Ván tiếp theo (Space)'}{' '}
+                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           )}
