@@ -1,27 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, RotateCcw } from 'lucide-react';
+import {
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  StepBack,
+  StepForward,
+} from 'lucide-react';
 import type { CfopCategoryKey } from '../data/cfopHandbook';
+import type { MatteRubik3DController } from '../lib/rubik3dEngine';
 
 interface Cube3DPreviewProps {
   algorithm: string;
   category: CfopCategoryKey;
 }
-
-function normalizeAlgForTwisty(raw: string): string {
-  return raw
-    .replace(/[()]/g, ' ')
-    .replace(/\bX(['2]?)/g, 'x$1')
-    .replace(/\bY(['2]?)/g, 'y$1')
-    .replace(/\bZ(['2]?)/g, 'z$1')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-const STICKERING_MAP: Record<CfopCategoryKey, 'F2L' | 'OLL' | 'PLL'> = {
-  f2l: 'F2L',
-  oll: 'OLL',
-  pll: 'PLL',
-};
 
 const SPEED_OPTIONS = [
   { value: 0.6, label: '0.6x' },
@@ -32,13 +26,16 @@ const SPEED_OPTIONS = [
 
 export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const playerRef = useRef<HTMLElement | null>(null);
+  const ctrlRef = useRef<MatteRubik3DController | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [totalSteps, setTotalSteps] = useState(0);
   const [tempo, setTempo] = useState<number>(1);
   const tempoRef = useRef<number>(1);
   const [fullColor, setFullColor] = useState<boolean>(false);
-  const [resetTick, setResetTick] = useState<number>(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,33 +44,32 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
 
     setLoading(true);
     setError(null);
+    setIsPlaying(false);
+    setProgress(0);
+    setCurrentStep(0);
 
-    import('cubing/twisty')
-      .then(({ TwistyPlayer }) => {
+    import('../lib/rubik3dEngine')
+      .then(({ MatteRubik3DController }) => {
         if (cancelled || !containerRef.current) return;
         containerRef.current.innerHTML = '';
 
-        const normalized = normalizeAlgForTwisty(algorithm);
-        const player = new TwistyPlayer({
-          puzzle: '3x3x3',
-          alg: normalized,
-          experimentalSetupAnchor: 'end',
-          experimentalSetupAlg: 'z2',
-          experimentalStickering: fullColor ? 'full' : STICKERING_MAP[category],
-          hintFacelets: category === 'f2l' ? 'none' : 'floating',
-          background: 'none',
-          controlPanel: 'bottom-row',
+        const ctrl = new MatteRubik3DController(containerRef.current, {
+          algorithm,
+          category,
+          fullColor,
           tempoScale: tempoRef.current,
-          cameraLatitude: 28,
-          cameraLongitude: 30,
+          callbacks: {
+            onStateChange: (s) => {
+              if (cancelled) return;
+              setIsPlaying(s.playing);
+              setProgress(s.progress);
+              setCurrentStep(s.currentStep);
+              setTotalSteps(s.totalSteps);
+            },
+          },
         });
 
-        player.style.width = '100%';
-        player.style.height = '260px';
-        player.style.display = 'block';
-
-        containerRef.current.appendChild(player);
-        playerRef.current = player;
+        ctrlRef.current = ctrl;
         setLoading(false);
       })
       .catch((err) => {
@@ -85,39 +81,104 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
 
     return () => {
       cancelled = true;
+      ctrlRef.current?.dispose();
+      ctrlRef.current = null;
       if (host) host.innerHTML = '';
-      playerRef.current = null;
     };
-  }, [algorithm, category, fullColor, resetTick]);
+  }, [algorithm, category, fullColor]);
 
-  // Update tempo smoothly without remounting the 3D scene
   useEffect(() => {
     tempoRef.current = tempo;
-    const player = playerRef.current as (HTMLElement & { tempoScale?: number }) | null;
-    if (player && 'tempoScale' in player) {
-      player.tempoScale = tempo;
-    }
+    ctrlRef.current?.setTempo(tempo);
   }, [tempo]);
 
   return (
     <div className="space-y-2.5">
-      {/* 3D Viewport */}
-      <div className="relative rounded-xl bg-[#fffdf5] border-2 border-zinc-900 overflow-hidden min-h-[264px] flex items-center justify-center">
+      {/* Matte Frosted Speedcube 3D Viewport */}
+      <div className="relative rounded-xl bg-[#fef9c3]/75 border-2 border-zinc-900 overflow-hidden h-[248px] flex items-center justify-center">
         {loading && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#fffdf5]/90 text-xs font-black text-zinc-700">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#fef9c3]/90 text-xs font-black text-zinc-700">
             <Loader2 className="w-5 h-5 animate-spin" />
-            <span>Đang tải mô phỏng 3D...</span>
+            <span>Đang tải mô hình 3D...</span>
           </div>
         )}
 
         {error ? (
           <div className="p-4 text-center text-xs font-bold text-red-700">{error}</div>
         ) : (
-          <div ref={containerRef} className="w-full" />
+          <div ref={containerRef} className="w-full h-full" />
+        )}
+
+        {!loading && !error && totalSteps > 0 && (
+          <div className="pointer-events-none absolute top-2 left-2.5 px-2 py-0.5 rounded-md border border-zinc-900 bg-white/90 text-[10px] font-black text-zinc-800 tab-nums">
+            Bước {currentStep}/{totalSteps}
+          </div>
         )}
       </div>
 
-      {/* Controls: Speed + Stickering + Reset angle */}
+      {/* Custom Neo-Brutalist Playback Bar */}
+      <div className="rounded-xl bg-zinc-50 border-2 border-zinc-900 p-2.5 space-y-2">
+        <input
+          type="range"
+          min={0}
+          max={1000}
+          value={Math.round(progress * 1000)}
+          onChange={(e) => ctrlRef.current?.scrubToRatio(Number(e.target.value) / 1000)}
+          aria-label="Tiến độ mô phỏng 3D"
+          className="w-full h-2 accent-[#3b82f6] cursor-pointer"
+        />
+
+        <div className="flex items-center justify-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => ctrlRef.current?.jumpToStart()}
+            aria-label="Về đầu"
+            title="Về đầu"
+            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+          >
+            <SkipBack className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => ctrlRef.current?.stepBack()}
+            aria-label="Lùi 1 bước"
+            title="Lùi 1 bước"
+            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+          >
+            <StepBack className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => ctrlRef.current?.togglePlay()}
+            aria-label={isPlaying ? 'Tạm dừng' : 'Phát'}
+            title={isPlaying ? 'Tạm dừng' : 'Phát'}
+            className="neo-btn bg-[#22c55e] text-zinc-900 px-4 py-1.5 text-xs flex items-center gap-1.5"
+          >
+            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            <span>{isPlaying ? 'Tạm dừng' : 'Phát'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => ctrlRef.current?.stepForward()}
+            aria-label="Tiến 1 bước"
+            title="Tiến 1 bước"
+            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+          >
+            <StepForward className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => ctrlRef.current?.jumpToEnd()}
+            aria-label="Đến cuối"
+            title="Đến cuối"
+            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+          >
+            <SkipForward className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Speed + Stickering + Reset angle */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-black">
         <div className="flex items-center gap-1">
           <span className="text-zinc-600 mr-0.5">Tốc độ:</span>
@@ -127,7 +188,9 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
               type="button"
               onClick={() => setTempo(opt.value)}
               className={`px-2 py-1 rounded-md border-2 border-zinc-900 cursor-pointer transition-colors ${
-                tempo === opt.value ? 'bg-[#facc15] text-zinc-900' : 'bg-white text-zinc-700 hover:bg-zinc-100'
+                tempo === opt.value
+                  ? 'bg-[#facc15] text-zinc-900'
+                  : 'bg-white text-zinc-700 hover:bg-zinc-100'
               }`}
             >
               {opt.label}
@@ -149,7 +212,7 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
 
           <button
             type="button"
-            onClick={() => setResetTick((t) => t + 1)}
+            onClick={() => ctrlRef.current?.resetCamera()}
             className="px-2 py-1 rounded-md border-2 border-zinc-900 bg-white text-zinc-800 hover:bg-zinc-100 flex items-center gap-1 cursor-pointer"
             title="Đặt lại góc nhìn 3D"
           >
@@ -159,7 +222,7 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
       </div>
 
       <p className="text-[11px] font-bold text-zinc-500 text-center">
-        Kéo chuột/ngón tay lên khối Rubik để xoay 360° • Bấm Play để xem từng bước giải
+        Kéo chuột/ngón tay lên khối Rubik để xoay 360° • Bấm Phát để xem từng bước giải
       </p>
     </div>
   );
