@@ -7,6 +7,8 @@ import {
   Plus,
   Trash2,
   TrendingUp,
+  Grid2x2,
+  X,
 } from 'lucide-react';
 import {
   LineChart,
@@ -61,6 +63,7 @@ export function TimerView({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [newSessionName, setNewSessionName] = useState('');
   const [addingSession, setAddingSession] = useState(false);
+  const [showMobileCube, setShowMobileCube] = useState(false);
 
   const latestSolve = solves[0] ?? null;
 
@@ -125,10 +128,72 @@ export function TimerView({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Top Scramble Bar */}
+    <div className="space-y-3 md:space-y-4">
+      {/* Mobile Compact Top Controls + Scramble (Neo-Brutalist Pocket) */}
       <div
-        className={`neo-card p-3.5 flex flex-wrap items-center justify-between gap-3 transition-opacity ${
+        className={`md:hidden space-y-2 transition-opacity ${
+          isFocusHidden ? 'opacity-20 pointer-events-none' : 'opacity-100'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <span className="px-2 py-1 rounded-lg bg-[#3b82f6] text-white border-2 border-zinc-900 text-[11px] font-black shrink-0">
+              3x3x3
+            </span>
+            <select
+              value={activeSessionId}
+              onChange={(e) => onSelectSession(e.target.value)}
+              className="neo-input text-xs py-1 px-2 min-w-0 flex-1 truncate"
+            >
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.solveCount})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={() => setInspectionEnabled((v) => !v)}
+              className={`neo-btn px-2 py-1 text-[11px] ${
+                inspectionEnabled ? 'bg-[#22c55e] text-zinc-900' : 'bg-white text-zinc-600'
+              }`}
+              title="Bật/tắt Inspection 15s"
+            >
+              15s
+            </button>
+            <button
+              onClick={() => setSoundEnabled((v) => !v)}
+              className="neo-btn bg-white p-1.5"
+              title="Bật/tắt âm báo"
+            >
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              onClick={() => setShowMobileCube(true)}
+              className="neo-btn bg-white px-2 py-1 text-[11px] flex items-center gap-1"
+              title="Xem mô phỏng 2D Scramble"
+            >
+              <Grid2x2 className="w-3.5 h-3.5" /> 2D
+            </button>
+            <button
+              onClick={onNewScramble}
+              className="neo-btn bg-[#facc15] text-zinc-900 p-1.5"
+              title="Tráo mới"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-2.5 rounded-xl bg-[#fef9c3] border-2 border-zinc-900 shadow-[3px_3px_0_#111827] text-center font-mono text-sm font-extrabold leading-snug tracking-wide text-zinc-900 select-all">
+          {scramble}
+        </div>
+      </div>
+
+      {/* Desktop Top Scramble Bar */}
+      <div
+        className={`hidden md:flex neo-card p-3.5 flex-wrap items-center justify-between gap-3 transition-opacity ${
           isFocusHidden ? 'opacity-20' : 'opacity-100'
         }`}
       >
@@ -149,9 +214,9 @@ export function TimerView({
       </div>
 
       {/* Main Bento Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 md:gap-4">
         {/* Main Timer Card (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-4">
+        <div className="lg:col-span-8 flex flex-col gap-3 md:gap-4">
           <div
             onPointerDown={(e) => {
               if ((e.target as HTMLElement).closest('button')) return;
@@ -161,11 +226,11 @@ export function TimerView({
               if ((e.target as HTMLElement).closest('button')) return;
               handlePressUp();
             }}
-            className="neo-card p-6 md:p-10 flex flex-col items-center justify-between min-h-[340px] select-none touch-none cursor-pointer relative overflow-hidden"
+            className="neo-card p-4 sm:p-6 md:p-10 flex flex-col items-center justify-between min-h-[260px] sm:min-h-[300px] md:min-h-[340px] select-none touch-none cursor-pointer relative overflow-hidden"
           >
-            {/* Top Controls inside Timer Card */}
+            {/* Top Controls inside Timer Card (Desktop only; mobile uses compact bar above) */}
             <div
-              className={`w-full flex flex-wrap items-center justify-between gap-2 transition-opacity ${
+              className={`hidden md:flex w-full flex-wrap items-center justify-between gap-2 transition-opacity ${
                 isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
@@ -195,21 +260,21 @@ export function TimerView({
             </div>
 
             {/* Big Tabular Display */}
-            <div className="py-8 text-center">
+            <div className="py-5 md:py-8 text-center flex-1 flex flex-col items-center justify-center">
               <div
                 className={`text-7xl sm:text-8xl md:text-9xl font-mono font-black tab-nums leading-none transition-colors ${timerColor}`}
               >
                 {mainDisplay}
               </div>
-              <p className="text-xs md:text-sm font-bold text-zinc-600 mt-4">
+              <p className="text-[11px] md:text-sm font-bold text-zinc-600 mt-3 md:mt-4 px-2">
                 {phase === 'IDLE' &&
                   (inspectionEnabled
-                    ? 'Nhấn Space / Chạm để bắt đầu 15s Inspection • Giữ 0.3s để sẵn sàng'
-                    : 'Giữ Space / Chạm 0.3s (Đỏ → Xanh), thả ra để chạy')}
-                {phase === 'INSPECTING' && 'Đang quan sát! Giữ Space / Chạm 0.3s để bắt đầu giải (ESC để hủy)'}
+                    ? 'Chạm / Space bắt đầu 15s Inspection • Giữ 0.3s để sẵn sàng'
+                    : 'Giữ Chạm / Space 0.3s (Đỏ → Xanh), thả ra để chạy')}
+                {phase === 'INSPECTING' && 'Đang quan sát! Giữ 0.3s để bắt đầu giải'}
                 {phase === 'HOLDING' && 'Tiếp tục giữ...'}
                 {phase === 'READY' && 'SẴN SÀNG! Thả tay để bắt đầu'}
-                {phase === 'RUNNING' && 'Đang giải — Nhấn phím bất kỳ hoặc chạm để dừng'}
+                {phase === 'RUNNING' && 'Đang giải — Chạm bất kỳ để dừng'}
               </p>
             </div>
 
@@ -223,7 +288,7 @@ export function TimerView({
                 <>
                   <button
                     onClick={() => onUpdatePenalty(latestSolve.id, 'OK')}
-                    className={`neo-btn px-3 py-1 text-xs ${
+                    className={`neo-btn px-3.5 py-1.5 md:px-3 md:py-1 text-xs ${
                       latestSolve.penalty === 'OK' ? 'bg-[#22c55e] text-zinc-900' : 'bg-white'
                     }`}
                   >
@@ -231,7 +296,7 @@ export function TimerView({
                   </button>
                   <button
                     onClick={() => onUpdatePenalty(latestSolve.id, 'PLUS2')}
-                    className={`neo-btn px-3 py-1 text-xs ${
+                    className={`neo-btn px-3.5 py-1.5 md:px-3 md:py-1 text-xs ${
                       latestSolve.penalty === 'PLUS2' ? 'bg-[#f97316] text-white' : 'bg-white'
                     }`}
                   >
@@ -239,7 +304,7 @@ export function TimerView({
                   </button>
                   <button
                     onClick={() => onUpdatePenalty(latestSolve.id, 'DNF')}
-                    className={`neo-btn px-3 py-1 text-xs ${
+                    className={`neo-btn px-3.5 py-1.5 md:px-3 md:py-1 text-xs ${
                       latestSolve.penalty === 'DNF' ? 'bg-[#ef4444] text-white' : 'bg-white'
                     }`}
                   >
@@ -247,7 +312,7 @@ export function TimerView({
                   </button>
                   <button
                     onClick={() => onDeleteSolve(latestSolve.id)}
-                    className="neo-btn bg-white text-[#ef4444] px-3 py-1 text-xs flex items-center gap-1"
+                    className="neo-btn bg-[#fee2e2] md:bg-white text-[#ef4444] px-3 py-1.5 md:py-1 text-xs flex items-center gap-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" /> Xóa
                   </button>
@@ -255,6 +320,32 @@ export function TimerView({
               ) : (
                 <span className="text-xs font-bold text-zinc-500">Chưa có lượt giải nào trong session này</span>
               )}
+            </div>
+          </div>
+
+          {/* Mobile 3-Pill Stats Strip (Visible immediately below timer without scrolling) */}
+          <div
+            className={`grid lg:hidden grid-cols-3 gap-2 text-center transition-opacity ${
+              isFocusHidden ? 'opacity-20' : 'opacity-100'
+            }`}
+          >
+            <div className="neo-card-sm p-2">
+              <div className="text-[10px] font-bold text-zinc-500">Ao5</div>
+              <div className="font-mono text-base font-black text-[#ef4444] tab-nums">
+                {formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf)}
+              </div>
+            </div>
+            <div className="neo-card-sm p-2">
+              <div className="text-[10px] font-bold text-zinc-500">Ao12</div>
+              <div className="font-mono text-base font-black text-[#2563eb] tab-nums">
+                {formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf)}
+              </div>
+            </div>
+            <div className="neo-card-sm p-2">
+              <div className="text-[10px] font-bold text-zinc-500">Best</div>
+              <div className="font-mono text-base font-black text-[#16a34a] tab-nums">
+                {formatMs(stats.bestSingleMs)}
+              </div>
             </div>
           </div>
 
@@ -328,8 +419,8 @@ export function TimerView({
             isFocusHidden ? 'opacity-20' : 'opacity-100'
           }`}
         >
-          {/* Stats Grid */}
-          <div className="neo-card-yellow p-3.5 grid grid-cols-2 gap-2.5">
+          {/* Stats Grid (Desktop right column; mobile already shows 3-pill strip above) */}
+          <div className="hidden lg:grid neo-card-yellow p-3.5 grid-cols-2 gap-2.5">
             <div className="neo-card-sm p-2.5">
               <div className="text-xs font-bold text-zinc-600">Ao5 Hiện tại</div>
               <div className="text-xl font-mono font-black text-[#ef4444] tab-nums">
@@ -358,8 +449,8 @@ export function TimerView({
             </div>
           </div>
 
-          {/* 2D Scramble Preview Card */}
-          <div className="neo-card p-3.5 flex flex-col items-center">
+          {/* 2D Scramble Preview Card (Desktop inline; mobile opens via 2D button) */}
+          <div className="hidden lg:flex neo-card p-3.5 flex-col items-center">
             <div className="w-full flex items-center justify-between mb-2">
               <span className="text-xs font-black uppercase tracking-wide">Mô phỏng 2D Scramble</span>
               <span className="text-[11px] font-bold text-zinc-500">Trắng trên • Xanh lá trước</span>
@@ -474,6 +565,39 @@ export function TimerView({
           </div>
         </div>
       </div>
+
+      {/* Mobile 2D Cube Popup */}
+      {showMobileCube && (
+        <div
+          className="fixed inset-0 z-50 md:hidden flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setShowMobileCube(false)}
+        >
+          <div
+            className="neo-card p-4 w-full max-w-xs space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black uppercase">Mô phỏng 2D Scramble</span>
+              <button
+                onClick={() => setShowMobileCube(false)}
+                className="neo-btn bg-white p-1"
+                aria-label="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-2 rounded-lg bg-[#fef9c3] border-2 border-zinc-900 font-mono text-xs font-bold text-center">
+              {scramble}
+            </div>
+            <div className="flex justify-center py-1">
+              <CubeNet2D scramble={scramble} stickerSize={16} />
+            </div>
+            <p className="text-[11px] font-bold text-zinc-500 text-center">
+              Trắng trên • Xanh lá trước
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

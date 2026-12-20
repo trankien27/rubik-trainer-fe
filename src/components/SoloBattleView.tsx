@@ -329,9 +329,31 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Scoreboard Left (Me) */}
-              <div className="lg:col-span-3 neo-card p-4 text-center flex flex-col justify-between bg-[#dcfce7]">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 md:gap-4">
+              {/* Mobile Compact Head-to-Head Scoreboard */}
+              <div className="grid lg:hidden grid-cols-2 gap-2.5">
+                <div className="neo-card-sm p-2.5 text-center bg-[#dcfce7]">
+                  <div className="text-[10px] font-black uppercase text-zinc-700 truncate">
+                    BẠN ({meInRoom?.displayName})
+                  </div>
+                  <div className="text-3xl font-mono font-black my-1">{meInRoom?.score ?? 0}</div>
+                  <div className="px-2 py-0.5 rounded-md bg-white border-2 border-zinc-900 text-[10px] font-black truncate">
+                    {STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']}
+                  </div>
+                </div>
+                <div className="neo-card-sm p-2.5 text-center bg-[#fee2e2]">
+                  <div className="text-[10px] font-black uppercase text-zinc-700 truncate">
+                    ĐỐI THỦ ({opponentInRoom?.displayName ?? '...'})
+                  </div>
+                  <div className="text-3xl font-mono font-black my-1">{opponentInRoom?.score ?? 0}</div>
+                  <div className="px-2 py-0.5 rounded-md bg-white border-2 border-zinc-900 text-[10px] font-black truncate">
+                    {STATUS_LABELS[opponentInRoom?.status ?? 'SCRAMBLING']}
+                  </div>
+                </div>
+              </div>
+
+              {/* Scoreboard Left (Me - Desktop) */}
+              <div className="hidden lg:flex lg:col-span-3 neo-card p-4 text-center flex-col justify-between bg-[#dcfce7]">
                 <div className="text-xs font-black uppercase text-zinc-700">BẠN ({meInRoom?.displayName})</div>
                 <div className="text-6xl font-mono font-black my-3">{meInRoom?.score ?? 0}</div>
                 <div className="px-2.5 py-1 rounded-lg bg-white border-2 border-zinc-900 text-xs font-black">
@@ -340,7 +362,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
               </div>
 
               {/* Center Arena: Shared Scramble + Timer */}
-              <div className="lg:col-span-6 neo-card p-5 flex flex-col items-center justify-between gap-4">
+              <div className="lg:col-span-6 neo-card p-4 md:p-5 flex flex-col items-center justify-between gap-3 md:gap-4">
                 {room.status === 'FINISHED' ? (
                   <div className="py-8 text-center space-y-3">
                     <Trophy className="w-12 h-12 mx-auto text-[#facc15]" />
@@ -400,8 +422,8 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                 )}
               </div>
 
-              {/* Scoreboard Right (Opponent) */}
-              <div className="lg:col-span-3 neo-card p-4 text-center flex flex-col justify-between bg-[#fee2e2]">
+              {/* Scoreboard Right (Opponent - Desktop) */}
+              <div className="hidden lg:flex lg:col-span-3 neo-card p-4 text-center flex-col justify-between bg-[#fee2e2]">
                 <div className="text-xs font-black uppercase text-zinc-700">
                   ĐỐI THỦ ({opponentInRoom?.displayName ?? '...'})
                 </div>

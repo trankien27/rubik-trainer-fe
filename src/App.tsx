@@ -324,24 +324,24 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Neo-Brutalist Navbar */}
-      <header className="sticky top-0 z-30 bg-white border-b-[2.5px] border-zinc-900 px-4 py-3">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-white border-b-[2.5px] border-zinc-900 px-3 md:px-4 py-2 md:py-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 md:gap-3">
           {/* Brand Logo (Rubik 6-color mini grid) */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 md:gap-2.5">
             <div className="grid grid-cols-2 gap-0.5 p-1 bg-zinc-900 rounded-lg">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3b82f6]" />
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#facc15]" />
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
+              <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-[2px] bg-[#ef4444]" />
+              <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-[2px] bg-[#3b82f6]" />
+              <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-[2px] bg-[#facc15]" />
+              <span className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-[2px] bg-[#22c55e]" />
             </div>
             <div>
-              <h1 className="text-base font-black tracking-tight leading-none">RUBIKTRAINER</h1>
-              <span className="text-[11px] font-bold text-zinc-500">WCA Timer • BXH • Solo 1v1</span>
+              <h1 className="text-sm md:text-base font-black tracking-tight leading-none">RUBIKTRAINER</h1>
+              <span className="hidden sm:inline text-[11px] font-bold text-zinc-500">WCA Timer • BXH • Solo 1v1</span>
             </div>
           </div>
 
-          {/* Main Navigation Pills */}
-          <nav className="flex items-center gap-2">
+          {/* Desktop Navigation Pills */}
+          <nav className="hidden md:flex items-center gap-2">
             <button
               onClick={() => setTab('timer')}
               className={`neo-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 ${
@@ -369,15 +369,15 @@ export default function App() {
           </nav>
 
           {/* Auth Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 md:gap-2">
             {user ? (
               <>
-                <div className="px-3 py-1.5 rounded-xl bg-[#fef08a] border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5">
-                  <UserIcon className="w-3.5 h-3.5" /> {user.displayName}
+                <div className="px-2.5 md:px-3 py-1 md:py-1.5 rounded-xl bg-[#fef08a] border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 max-w-[130px] md:max-w-none truncate">
+                  <UserIcon className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{user.displayName}</span>
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="neo-btn bg-white px-2.5 py-1.5 text-xs flex items-center gap-1"
+                  className="neo-btn bg-white px-2 md:px-2.5 py-1 md:py-1.5 text-xs flex items-center gap-1"
                   title="Đăng xuất"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -386,9 +386,9 @@ export default function App() {
             ) : (
               <button
                 onClick={() => setShowAuth(true)}
-                className="neo-btn bg-[#22c55e] text-zinc-900 px-3.5 py-1.5 text-xs flex items-center gap-1.5"
+                className="neo-btn bg-[#22c55e] text-zinc-900 px-3 md:px-3.5 py-1.5 text-xs flex items-center gap-1.5"
               >
-                <LogIn className="w-4 h-4" /> Đăng nhập
+                <LogIn className="w-3.5 h-3.5 md:w-4 md:h-4" /> Đăng nhập
               </button>
             )}
           </div>
@@ -396,7 +396,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl w-full mx-auto p-4 flex-1">
+      <main className="max-w-7xl w-full mx-auto px-3 pt-3 pb-24 md:p-4 flex-1">
         {tab === 'timer' && (
           <TimerView
             sessions={sessions}
@@ -423,6 +423,36 @@ export default function App() {
           <SoloBattleView user={user} onRequireLogin={() => setShowAuth(true)} />
         )}
       </main>
+
+      {/* Mobile Fixed Bottom Navigation (Neo-Brutalist Pocket) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#fffdf5] border-t-[2.5px] border-zinc-900 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
+        <div className="grid grid-cols-3 gap-2 max-w-md mx-auto">
+          <button
+            onClick={() => setTab('timer')}
+            className={`neo-btn py-2 text-xs flex items-center justify-center gap-1.5 ${
+              tab === 'timer' ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-900'
+            }`}
+          >
+            <Timer className="w-4 h-4" /> Timer
+          </button>
+          <button
+            onClick={() => setTab('solo')}
+            className={`neo-btn py-2 text-xs flex items-center justify-center gap-1.5 ${
+              tab === 'solo' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
+            }`}
+          >
+            <Swords className="w-4 h-4" /> Solo
+          </button>
+          <button
+            onClick={() => setTab('leaderboard')}
+            className={`neo-btn py-2 text-xs flex items-center justify-center gap-1.5 ${
+              tab === 'leaderboard' ? 'bg-[#facc15] text-zinc-900' : 'bg-white text-zinc-900'
+            }`}
+          >
+            <Trophy className="w-4 h-4" /> BXH
+          </button>
+        </div>
+      </nav>
 
       {showAuth && (
         <AuthModal
