@@ -19,6 +19,16 @@ const STATUS_LABELS: Record<string, string> = {
   DONE: '✓ Đã xong (ẩn giờ)',
 };
 
+function extractHubError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error) || !err.message) return fallback;
+  const idx = err.message.indexOf('HubException:');
+  if (idx !== -1) {
+    const cleaned = err.message.slice(idx + 'HubException:'.length).trim();
+    if (cleaned) return cleaned;
+  }
+  return err.message;
+}
+
 export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState<SoloRoomSnapshot | null>(null);
@@ -32,18 +42,20 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
   const roomRef = useRef<SoloRoomSnapshot | null>(null);
   roomRef.current = room;
 
+  const userId = user?.id ?? null;
+
   const loadHistory = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     try {
       const data = await api.getMatchHistory();
       setHistory(data);
     } catch {
       // ignore if offline
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     void loadHistory();
 
     const apiBase = import.meta.env.VITE_API_URL || '';
@@ -61,7 +73,20 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
       }
     });
 
-    connection.onreconnected(() => setConnected(true));
+    connection.onreconnected(async () => {
+      setConnected(true);
+      const activeRoom = roomRef.current;
+      if (activeRoom && activeRoom.status !== 'FINISHED') {
+        try {
+          const snap = await connection.invoke<SoloRoomSnapshot>('JoinRoom', activeRoom.roomCode);
+          setRoom(snap);
+          setError(null);
+        } catch {
+          setRoom(null);
+          setError('Phòng trước đó không còn tồn tại (đã hết hạn hoặc máy chủ vừa khởi động lại).');
+        }
+      }
+    });
     connection.onclose(() => setConnected(false));
 
     connection
@@ -80,7 +105,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
       void connection.stop();
       connRef.current = null;
     };
-  }, [user, loadHistory]);
+  }, [userId, loadHistory]);
 
   const meInRoom =
     room && user
@@ -120,7 +145,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
     try {
       await connRef.current.invoke('SubmitSolve', activeRoom.roomCode, rawMs, penalty);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi gửi kết quả.');
+      setError(extractHubError(err, 'Lỗi gửi kết quả.'));
     }
   }, []);
 
@@ -145,20 +170,21 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
       const snap = await connRef.current.invoke<SoloRoomSnapshot>('CreateRoom', format);
       setRoom(snap);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tạo phòng.');
+      setError(extractHubError(err, 'Không thể tạo phòng.'));
     }
   }
 
   async function handleJoinRoom(e: React.FormEvent) {
     e.preventDefault();
-    if (!connRef.current || !joinCode.trim()) return;
+    const cleanedCode = joinCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    if (!connRef.current || !cleanedCode) return;
     setError(null);
     try {
-      const snap = await connRef.current.invoke<SoloRoomSnapshot>('JoinRoom', joinCode.trim());
+      const snap = await connRef.current.invoke<SoloRoomSnapshot>('JoinRoom', cleanedCode);
       setRoom(snap);
       setJoinCode('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể vào phòng.');
+      setError(extractHubError(err, 'Không thể vào phòng.'));
     }
   }
 
@@ -255,7 +281,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
             <form onSubmit={handleJoinRoom} className="space-y-3">
               <input
                 value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                onChange={(e) => setJoinCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}
                 placeholder="VD: RBK492"
                 maxLength={8}
                 className="neo-input w-full font-mono text-lg tracking-widest uppercase text-center"

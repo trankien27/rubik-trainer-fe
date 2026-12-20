@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Timer, Trophy, Swords, LogIn, LogOut, User as UserIcon } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import { generateScramble3x3 } from './lib/cubeEngine';
@@ -44,7 +44,7 @@ function calcTrimmedAvg(values: (number | null)[]): { value: number | null; dnf:
   return { value: Math.round(sum / (n - 2 * trim)), dnf: false };
 }
 
-function recomputeGuestSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; stats: SessionStatsDto } {
+function recomputeSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; stats: SessionStatsDto } {
   const asc = [...solvesDesc].reverse();
   const windowTimes: (number | null)[] = [];
   const updatedAsc = asc.map((s, i) => {
@@ -66,6 +66,7 @@ function recomputeGuestSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; sta
   const valid = desc.map((s) => s.effectiveMs).filter((x): x is number => x !== null);
   const ao5Vals = desc.map((s) => s.ao5Ms).filter((x): x is number => x !== null);
   const ao12Vals = desc.map((s) => s.ao12Ms).filter((x): x is number => x !== null);
+  const ao50 = desc.length >= 50 ? calcTrimmedAvg(desc.slice(0, 50).map((s) => s.effectiveMs)) : null;
   const latest = desc[0];
 
   const stats: SessionStatsDto = {
@@ -80,8 +81,8 @@ function recomputeGuestSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; sta
     currentAo12Ms: latest?.ao12Ms ?? null,
     currentAo12Dnf: latest?.ao12Dnf ?? false,
     bestAo12Ms: ao12Vals.length ? Math.min(...ao12Vals) : null,
-    currentAo50Ms: null,
-    currentAo50Dnf: false,
+    currentAo50Ms: ao50?.value ?? null,
+    currentAo50Dnf: ao50?.dnf ?? false,
   };
 
   return { solves: desc, stats };
@@ -100,11 +101,18 @@ export default function App() {
   const [solves, setSolves] = useState<SolveDto[]>([]);
   const [stats, setStats] = useState<SessionStatsDto>(EMPTY_STATS);
 
+  const solvesRef = useRef<SolveDto[]>(solves);
+  solvesRef.current = solves;
+  const activeSessionIdRef = useRef<string>(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
+  const pendingCreatesRef = useRef<Map<string, Promise<SolveDto | null>>>(new Map());
+  const deletedTempIdsRef = useRef<Set<string>>(new Set());
+
   const loadGuestData = useCallback(() => {
     try {
       const raw = localStorage.getItem(GUEST_SOLVES_KEY);
       const parsed: SolveDto[] = raw ? JSON.parse(raw) : [];
-      const computed = recomputeGuestSolves(parsed);
+      const computed = recomputeSolves(parsed);
       setSolves(computed.solves);
       setStats(computed.stats);
       setSessions([
@@ -179,75 +187,132 @@ export default function App() {
   }
 
   async function handleSaveSolve(rawMs: number, penalty: SolvePenalty, usedScramble: string) {
+    const sessionId = user ? activeSessionId : 'guest';
+    const tempId = user ? `temp-${crypto.randomUUID()}` : crypto.randomUUID();
+    const next: SolveDto = {
+      id: tempId,
+      sessionId,
+      eventType: '333',
+      rawMs,
+      penalty,
+      effectiveMs: penalty === 'DNF' ? null : penalty === 'PLUS2' ? rawMs + 2000 : rawMs,
+      scramble: usedScramble,
+      ao5Ms: null,
+      ao5Dnf: false,
+      ao12Ms: null,
+      ao12Dnf: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    // Optimistic UI update: hiển thị ngay trên FE trước khi sync ngầm xuống BE
+    const computed = recomputeSolves([next, ...solvesRef.current]);
+    solvesRef.current = computed.solves;
+    setSolves(computed.solves);
+    setStats(computed.stats);
+    setSessions((prev) =>
+      prev.map((s) => (s.id === sessionId ? { ...s, solveCount: computed.solves.length } : s))
+    );
+
     if (!user) {
-      const next: SolveDto = {
-        id: crypto.randomUUID(),
-        sessionId: 'guest',
-        eventType: '333',
-        rawMs,
-        penalty,
-        effectiveMs: penalty === 'DNF' ? null : penalty === 'PLUS2' ? rawMs + 2000 : rawMs,
-        scramble: usedScramble,
-        ao5Ms: null,
-        ao5Dnf: false,
-        ao12Ms: null,
-        ao12Dnf: false,
-        createdAt: new Date().toISOString(),
-      };
-      const computed = recomputeGuestSolves([next, ...solves]);
-      setSolves(computed.solves);
-      setStats(computed.stats);
       localStorage.setItem(GUEST_SOLVES_KEY, JSON.stringify(computed.solves));
-      setSessions((prev) => prev.map((s) => ({ ...s, solveCount: computed.solves.length })));
       return;
     }
 
-    await api.createSolve({
-      sessionId: activeSessionId,
-      rawMs,
-      penalty,
-      scramble: usedScramble,
-    });
-    const res = await api.getSessionSolves(activeSessionId);
-    setSolves(res.solves);
-    setStats(res.stats);
-    setSessions((prev) =>
-      prev.map((s) => (s.id === activeSessionId ? { ...s, solveCount: res.solves.length } : s))
-    );
+    const createPromise = api
+      .createSolve({
+        sessionId,
+        rawMs,
+        penalty,
+        scramble: usedScramble,
+      })
+      .catch(() => null);
+
+    pendingCreatesRef.current.set(tempId, createPromise);
+    const saved = await createPromise;
+    pendingCreatesRef.current.delete(tempId);
+
+    if (deletedTempIdsRef.current.has(tempId)) {
+      return;
+    }
+
+    if (!saved) {
+      // Rollback nếu lưu BE thất bại
+      if (activeSessionIdRef.current === sessionId) {
+        const rolledBack = recomputeSolves(solvesRef.current.filter((s) => s.id !== tempId));
+        solvesRef.current = rolledBack.solves;
+        setSolves(rolledBack.solves);
+        setStats(rolledBack.stats);
+        setSessions((prev) =>
+          prev.map((s) => (s.id === sessionId ? { ...s, solveCount: rolledBack.solves.length } : s))
+        );
+      }
+      return;
+    }
+
+    // Thay tempId bằng id thật từ DB, giữ nguyên penalty nếu user đã kịp chỉnh +2/DNF
+    if (activeSessionIdRef.current === sessionId) {
+      const synced = solvesRef.current.map((s) =>
+        s.id === tempId ? { ...s, id: saved.id, createdAt: saved.createdAt } : s
+      );
+      solvesRef.current = synced;
+      setSolves(synced);
+    }
   }
 
   async function handleUpdatePenalty(solveId: string, penalty: SolvePenalty) {
+    const updated = solvesRef.current.map((s) => (s.id === solveId ? { ...s, penalty } : s));
+    const computed = recomputeSolves(updated);
+    solvesRef.current = computed.solves;
+    setSolves(computed.solves);
+    setStats(computed.stats);
+
     if (!user) {
-      const updated = solves.map((s) => (s.id === solveId ? { ...s, penalty } : s));
-      const computed = recomputeGuestSolves(updated);
-      setSolves(computed.solves);
-      setStats(computed.stats);
       localStorage.setItem(GUEST_SOLVES_KEY, JSON.stringify(computed.solves));
       return;
     }
-    await api.updateSolve(solveId, { penalty });
-    const res = await api.getSessionSolves(activeSessionId);
-    setSolves(res.solves);
-    setStats(res.stats);
+
+    let targetId = solveId;
+    if (solveId.startsWith('temp-')) {
+      const pending = pendingCreatesRef.current.get(solveId);
+      if (!pending) return;
+      const created = await pending;
+      if (!created || deletedTempIdsRef.current.has(solveId)) return;
+      targetId = created.id;
+    }
+
+    await api.updateSolve(targetId, { penalty }).catch(() => {});
   }
 
   async function handleDeleteSolve(solveId: string) {
+    const sessionId = user ? activeSessionId : 'guest';
+    const filtered = solvesRef.current.filter((s) => s.id !== solveId);
+    const computed = recomputeSolves(filtered);
+    solvesRef.current = computed.solves;
+    setSolves(computed.solves);
+    setStats(computed.stats);
+    setSessions((prev) =>
+      prev.map((s) => (s.id === sessionId ? { ...s, solveCount: computed.solves.length } : s))
+    );
+
     if (!user) {
-      const filtered = solves.filter((s) => s.id !== solveId);
-      const computed = recomputeGuestSolves(filtered);
-      setSolves(computed.solves);
-      setStats(computed.stats);
       localStorage.setItem(GUEST_SOLVES_KEY, JSON.stringify(computed.solves));
-      setSessions((prev) => prev.map((s) => ({ ...s, solveCount: computed.solves.length })));
       return;
     }
-    await api.deleteSolve(solveId);
-    const res = await api.getSessionSolves(activeSessionId);
-    setSolves(res.solves);
-    setStats(res.stats);
-    setSessions((prev) =>
-      prev.map((s) => (s.id === activeSessionId ? { ...s, solveCount: res.solves.length } : s))
-    );
+
+    if (solveId.startsWith('temp-')) {
+      deletedTempIdsRef.current.add(solveId);
+      const pending = pendingCreatesRef.current.get(solveId);
+      if (pending) {
+        const created = await pending;
+        if (created) {
+          await api.deleteSolve(created.id).catch(() => {});
+        }
+      }
+      deletedTempIdsRef.current.delete(solveId);
+      return;
+    }
+
+    await api.deleteSolve(solveId).catch(() => {});
   }
 
   function handleLogout() {
