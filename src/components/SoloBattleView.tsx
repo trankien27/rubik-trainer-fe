@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as signalR from '@microsoft/signalr';
-import { Swords, Copy, Check, LogOut, Trophy, History, Globe, Monitor } from 'lucide-react';
+import {
+  Swords,
+  Copy,
+  Check,
+  LogOut,
+  Trophy,
+  History,
+  Globe,
+  Monitor,
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  Volume2,
+  VolumeX,
+  SwitchCamera,
+} from 'lucide-react';
 import { api, getStoredToken } from '../lib/api';
 import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
@@ -8,8 +24,10 @@ import { useWcaTimer, type TimerPhase } from '../hooks/useWcaTimer';
 import { useSoloMedia } from '../hooks/useSoloMedia';
 import { CubeNet2D } from './CubeNet2D';
 import { LocalSoloView } from './LocalSoloView';
-import { SoloVideoSpotlight } from './SoloVideoSpotlight';
+import { SoloBroadcastCamCard } from './SoloBroadcastCamCard';
 import type { MatchHistoryDto, SoloRoomSnapshot, SolvePenalty, UserDto } from '../types/api';
+
+const QUICK_REACTIONS = ['🔥 Gắt', '👏 GG', '😱 Sub-10!'] as const;
 
 interface SoloBattleViewProps {
   user: UserDto | null;
@@ -43,9 +61,14 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
   const [copied, setCopied] = useState(false);
   const [history, setHistory] = useState<MatchHistoryDto[]>([]);
   const [hubConn, setHubConn] = useState<signalR.HubConnection | null>(null);
+  const [myReaction, setMyReaction] = useState<string | null>(null);
+  const [oppReaction, setOppReaction] = useState<string | null>(null);
 
   const connRef = useRef<signalR.HubConnection | null>(null);
   const roomRef = useRef<SoloRoomSnapshot | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const myReactTimerRef = useRef<number | null>(null);
+  const oppReactTimerRef = useRef<number | null>(null);
   roomRef.current = room;
 
   const userId = user?.id ?? null;
@@ -76,6 +99,18 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
       setRoom(snapshot);
       if (snapshot.status === 'FINISHED') {
         void loadHistory();
+      }
+    });
+
+    connection.on('RoomReaction', (fromUserId: string, reactionText: string) => {
+      if (fromUserId.toLowerCase() === userId.toLowerCase()) {
+        setMyReaction(reactionText);
+        if (myReactTimerRef.current) window.clearTimeout(myReactTimerRef.current);
+        myReactTimerRef.current = window.setTimeout(() => setMyReaction(null), 2400);
+      } else {
+        setOppReaction(reactionText);
+        if (oppReactTimerRef.current) window.clearTimeout(oppReactTimerRef.current);
+        oppReactTimerRef.current = window.setTimeout(() => setOppReaction(null), 2400);
       }
     });
 
@@ -156,6 +191,28 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
     hasOpponent: Boolean(opponentInRoom),
     isInitiator: amIPlayer1,
   });
+
+  useEffect(() => {
+    const el = remoteAudioRef.current;
+    if (!el) return;
+    if (el.srcObject !== soloMedia.remoteStream) {
+      el.srcObject = soloMedia.remoteStream;
+    }
+    el.muted = soloMedia.speakerMuted;
+    if (soloMedia.remoteStream) {
+      void el.play().catch(() => {});
+    }
+  }, [soloMedia.remoteStream, soloMedia.speakerMuted]);
+
+  const handleSendReaction = useCallback(async (text: string) => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    try {
+      await connRef.current.invoke('SendReaction', activeRoom.roomCode, text);
+    } catch {
+      // ignore transient error
+    }
+  }, []);
 
   const handlePhaseChange = useCallback((phase: TimerPhase) => {
     const activeRoom = roomRef.current;
@@ -367,66 +424,116 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
           </div>
         </div>
       ) : (
-        /* Active 1v1 Battle Arena — Mẫu 03: Opponent Spotlight + Self PiP */
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 md:gap-4 items-stretch">
-            {/* Left Column (7 cols): Room Bar + Scoreboard + Scramble + Timer */}
-            <div className="lg:col-span-7 flex flex-col gap-3">
-              {/* Compact Room & Score Header Bar */}
-              <div className="neo-card p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2.5 py-1 rounded-lg bg-[#ef4444] text-white border-2 border-zinc-900 font-mono font-black text-xs">
-                    #{room.roomCode}
-                  </span>
-                  <button onClick={copyCode} className="neo-btn bg-white px-2 py-1 text-[11px] flex items-center gap-1">
-                    {copied ? <Check className="w-3.5 h-3.5 text-[#16a34a]" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copied ? 'Đã chép' : 'Chép mã'}
-                  </button>
-                  <span className="text-[11px] font-black text-zinc-600">
-                    {isRoomAo5 ? 'Ao5' : room.format} • Ván {isRoomAo5 ? `${Math.min(room.currentRound, 5)}/5` : room.currentRound}
-                  </span>
-                </div>
+        /* Active 1v1 Battle Arena — Mẫu 04: Esports Broadcast Arena */
+        <div className="space-y-3.5">
+          <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
-                {room.status !== 'WAITING' && (
-                  <div className="flex items-center gap-2 font-mono font-black text-sm px-2.5 py-1 rounded-lg bg-[#fef9c3] border-2 border-zinc-900 tab-nums">
-                    <span className="text-[#16a34a] truncate max-w-[90px]">{meInRoom?.displayName ?? 'Bạn'}</span>
-                    <span className="text-lg text-[#16a34a]">
-                      {isRoomAo5 && myAo5Summary
-                        ? myAo5Summary.count === 5
-                          ? formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)
-                          : `${myAo5Summary.count}/5`
-                        : meInRoom?.score ?? 0}
-                    </span>
-                    <span className="text-zinc-400">:</span>
-                    <span className="text-lg text-[#dc2626]">
-                      {isRoomAo5 && oppAo5Summary
-                        ? oppAo5Summary.count === 5
-                          ? formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)
-                          : `${oppAo5Summary.count}/5`
-                        : opponentInRoom?.score ?? 0}
-                    </span>
-                    <span className="text-[#dc2626] truncate max-w-[90px]">{opponentInRoom?.displayName ?? '...'}</span>
-                  </div>
-                )}
+          {soloMedia.mediaError && (
+            <div className="neo-card-sm px-3.5 py-2 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">
+              {soloMedia.mediaError}
+            </div>
+          )}
 
+          {/* Broadcast Scoreboard Header Bar */}
+          <div className="rounded-2xl border-[2.5px] border-zinc-900 bg-zinc-900 text-white px-3.5 py-3 shadow-[5px_5px_0px_#111827] flex flex-wrap items-center justify-between gap-3">
+            {/* Left: Me */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="px-2.5 py-1 rounded-lg bg-[#22c55e] text-zinc-950 font-black text-xs uppercase truncate max-w-[130px]">
+                {meInRoom?.displayName ?? user.displayName}
+              </span>
+              <span className="font-mono text-2xl sm:text-3xl font-black text-[#4ade80] tab-nums">
+                {isRoomAo5 && myAo5Summary
+                  ? myAo5Summary.count === 5
+                    ? formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)
+                    : `${myAo5Summary.count}/5`
+                  : meInRoom?.score ?? 0}
+              </span>
+            </div>
+
+            {/* Center: Format, Round & Room Code */}
+            <div className="flex flex-col items-center text-center order-first sm:order-none w-full sm:w-auto">
+              <div className="text-[11px] font-black tracking-wider uppercase text-[#facc15]">
+                {isRoomAo5 ? 'AO5 (WCA)' : room.format.replaceAll('_', ' ')} • VÁN{' '}
+                {isRoomAo5 ? `${Math.min(room.currentRound, 5)}/5` : room.currentRound}
+              </div>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="font-mono text-xs font-bold text-zinc-300">#{room.roomCode}</span>
                 <button
-                  onClick={handleLeaveRoom}
-                  className="neo-btn bg-white text-[#ef4444] px-2.5 py-1 text-xs flex items-center gap-1"
+                  type="button"
+                  onClick={copyCode}
+                  className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/15 text-[10px] font-bold text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" /> Rời
+                  {copied ? <Check className="w-3 h-3 text-[#4ade80]" /> : <Copy className="w-3 h-3" />}
+                  {copied ? 'Đã chép' : 'Chép mã'}
                 </button>
               </div>
+            </div>
 
+            {/* Right: Opponent */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="font-mono text-2xl sm:text-3xl font-black text-[#f87171] tab-nums">
+                {isRoomAo5 && oppAo5Summary
+                  ? oppAo5Summary.count === 5
+                    ? formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)
+                    : `${oppAo5Summary.count}/5`
+                  : opponentInRoom?.score ?? 0}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-[#ef4444] text-white font-black text-xs uppercase truncate max-w-[130px]">
+                {opponentInRoom?.displayName ?? 'Đang chờ...'}
+              </span>
+            </div>
+          </div>
+
+          {/* 3-Column Broadcast Arena: Me Cam (3) | Center Timer Arena (6) | Opponent Cam (3) */}
+          <div className="grid grid-cols-2 lg:grid-cols-12 gap-3 md:gap-4 items-stretch">
+            {/* Left Cam: Me */}
+            <div className="col-span-1 lg:col-span-3 lg:order-1">
+              <SoloBroadcastCamCard
+                name={meInRoom?.displayName ?? user.displayName}
+                isMe={true}
+                stream={soloMedia.localStream}
+                camEnabled={soloMedia.camEnabled}
+                micEnabled={soloMedia.micEnabled}
+                speaking={soloMedia.localSpeaking}
+                statusLabel={
+                  room.status === 'WAITING'
+                    ? 'Sẵn sàng vào trận'
+                    : STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']
+                }
+                reaction={myReaction}
+              />
+            </div>
+
+            {/* Right Cam: Opponent (sits beside Me on mobile, right column on desktop) */}
+            <div className="col-span-1 lg:col-span-3 lg:order-3">
+              <SoloBroadcastCamCard
+                name={opponentInRoom?.displayName ?? 'Đối thủ'}
+                isMe={false}
+                stream={soloMedia.remoteStream}
+                camEnabled={soloMedia.remoteCamEnabled}
+                micEnabled={soloMedia.remoteMicEnabled}
+                speaking={soloMedia.remoteSpeaking}
+                statusLabel={
+                  opponentInRoom
+                    ? STATUS_LABELS[opponentInRoom.status]
+                    : 'Đang chờ đối thủ...'
+                }
+                reaction={oppReaction}
+                waitingText={opponentInRoom ? undefined : 'Đang chờ vào phòng...'}
+              />
+            </div>
+
+            {/* Center Arena (6 cols on desktop, full width below cams on mobile) */}
+            <div className="col-span-2 lg:col-span-6 lg:order-2 flex flex-col">
               {room.status === 'WAITING' ? (
                 <div className="neo-card-yellow p-8 text-center flex-1 flex flex-col items-center justify-center space-y-3">
                   <div className="text-sm font-black uppercase">Đang chờ đối thủ vào phòng...</div>
                   <div className="text-4xl font-mono font-black tracking-widest">{room.roomCode}</div>
                   <p className="text-xs font-bold text-zinc-700 max-w-md">
-                    Gửi mã trên cho bạn bè để bắt đầu trận Solo 1v1! Bạn có thể bật sẵn Cam &amp; Mic ở khung bên phải để kiểm tra góc quay tay trước khi đấu.
+                    Gửi mã trên cho bạn bè để bắt đầu trận Solo 1v1! Bạn có thể bật sẵn Cam &amp; Mic ở thanh điều khiển bên dưới để test trước.
                   </p>
                 </div>
               ) : (
-                /* Main Battle Card */
                 <div className="neo-card p-4 md:p-5 flex-1 flex flex-col items-center justify-between gap-3 md:gap-4">
                   {room.status === 'FINISHED' ? (
                     <div className="py-8 text-center space-y-3 my-auto">
@@ -462,7 +569,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                       <div
                         onPointerDown={handlePressDown}
                         onPointerUp={handlePressUp}
-                        className="w-full py-5 md:py-7 text-center select-none touch-none cursor-pointer"
+                        className="w-full py-4 md:py-6 text-center select-none touch-none cursor-pointer"
                       >
                         <div
                           className={`text-6xl md:text-7xl font-mono font-black tab-nums ${
@@ -493,7 +600,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                         <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div className="p-2 rounded-xl bg-[#dcfce7] border-2 border-zinc-900 space-y-1">
                             <div className="flex items-center justify-between text-[10px] font-black">
-                              <span>BẠN ({meInRoom?.displayName})</span>
+                              <span>BẠN</span>
                               {myAo5Summary.count === 4 && (
                                 <span className="font-mono">
                                   BPA {formatAo5Value(myAo5Summary.bpaMs, myAo5Summary.bpaDnf)} • WPA {formatAo5Value(myAo5Summary.wpaMs, myAo5Summary.wpaDnf)}
@@ -525,7 +632,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
 
                           <div className="p-2 rounded-xl bg-[#fee2e2] border-2 border-zinc-900 space-y-1">
                             <div className="flex items-center justify-between text-[10px] font-black">
-                              <span>ĐỐI THỦ ({opponentInRoom?.displayName ?? '...'})</span>
+                              <span>ĐỐI THỦ</span>
                               {oppAo5Summary.count === 4 && (
                                 <span className="font-mono">
                                   BPA {formatAo5Value(oppAo5Summary.bpaMs, oppAo5Summary.bpaDnf)} • WPA {formatAo5Value(oppAo5Summary.wpaMs, oppAo5Summary.wpaDnf)}
@@ -557,32 +664,91 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                         </div>
                       )}
 
-                      {/* Bottom Status + CubeNet2D Row (Mẫu 03) */}
-                      <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <div className="px-2.5 py-1 rounded-lg bg-[#dcfce7] border-2 border-zinc-900 text-[11px] font-black">
-                          Bạn: {STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']}
-                        </div>
-                        <CubeNet2D scramble={room.currentScramble} stickerSize={11} />
-                        <div className="px-2.5 py-1 rounded-lg bg-[#fee2e2] border-2 border-zinc-900 text-[11px] font-black">
-                          {opponentInRoom?.displayName ?? 'Đối thủ'}: {STATUS_LABELS[opponentInRoom?.status ?? 'SCRAMBLING']}
-                        </div>
-                      </div>
+                      <CubeNet2D scramble={room.currentScramble} stickerSize={12} />
                     </>
                   )}
                 </div>
               )}
             </div>
+          </div>
 
-            {/* Right Column (5 cols): Opponent Spotlight + Self PiP + Media Dock */}
-            <div className="lg:col-span-5">
-              <SoloVideoSpotlight
-                media={soloMedia}
-                myName={meInRoom?.displayName ?? user.displayName}
-                opponentName={opponentInRoom?.displayName ?? null}
-                myStatusLabel={STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']}
-                opponentStatusLabel={opponentInRoom ? STATUS_LABELS[opponentInRoom.status] : undefined}
-              />
+          {/* Bottom Media & Reaction Dock (Mẫu 04) */}
+          <div className="rounded-2xl border-[2.5px] border-zinc-900 bg-zinc-900 text-white px-3 py-2.5 shadow-[5px_5px_0px_#111827] flex flex-wrap items-center justify-between gap-2.5">
+            {/* Media Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void soloMedia.toggleMic()}
+                className={`px-3 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  soloMedia.micEnabled ? 'bg-[#22c55e] text-zinc-950' : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                }`}
+              >
+                {soloMedia.micEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5 text-red-400" />}
+                {soloMedia.micEnabled ? 'Mic ON' : 'Mic OFF'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void soloMedia.toggleCam()}
+                className={`px-3 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  soloMedia.camEnabled ? 'bg-[#22c55e] text-zinc-950' : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                }`}
+              >
+                {soloMedia.camEnabled ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5 text-red-400" />}
+                {soloMedia.camEnabled ? 'Cam ON' : 'Cam OFF'}
+              </button>
+
+              <button
+                type="button"
+                onClick={soloMedia.toggleSpeaker}
+                className={`px-3 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  soloMedia.speakerMuted ? 'bg-zinc-700 text-zinc-300' : 'bg-zinc-800 text-white hover:bg-zinc-700'
+                }`}
+                title={soloMedia.speakerMuted ? 'Bật tiếng đối thủ' : 'Tắt tiếng đối thủ'}
+              >
+                {soloMedia.speakerMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-red-400" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+                {soloMedia.speakerMuted ? 'Tắt loa' : 'Âm lượng'}
+              </button>
+
+              {soloMedia.hasMultipleCameras && soloMedia.camEnabled && (
+                <button
+                  type="button"
+                  onClick={() => void soloMedia.switchCamera()}
+                  className="px-3 py-1.5 rounded-lg border-2 border-zinc-900 bg-[#facc15] text-zinc-950 text-xs font-black flex items-center gap-1.5 cursor-pointer hover:brightness-95"
+                  title="Đổi camera trước / sau"
+                >
+                  <SwitchCamera className="w-3.5 h-3.5" />
+                  Đổi cam
+                </button>
+              )}
             </div>
+
+            {/* Quick Reactions */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {QUICK_REACTIONS.map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => void handleSendReaction(label)}
+                  className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-white/15 text-xs font-extrabold text-white cursor-pointer transition-transform"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Leave Room */}
+            <button
+              type="button"
+              onClick={handleLeaveRoom}
+              className="px-3 py-1.5 rounded-lg bg-[#ef4444] hover:bg-[#dc2626] text-white border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Rời phòng
+            </button>
           </div>
 
           {/* Rounds Log */}
