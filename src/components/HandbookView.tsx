@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Dumbbell,
   Image as ImageIcon,
   RotateCcw,
   Search,
@@ -19,6 +20,7 @@ import {
   type CfopCase,
   type CfopCategoryKey,
 } from '../data/cfopHandbook';
+import { AlgPracticeView } from './AlgPracticeView';
 import { Cube3DPreview } from './Cube3DPreview';
 
 const LEARNED_STORAGE_KEY = 'rubik_trainer_cfop_learned_v1';
@@ -54,6 +56,10 @@ export function HandbookView() {
   // Popup state: null when closed; opens on card click directly in 3D mode
   const [popupCaseId, setPopupCaseId] = useState<string | null>(null);
   const [popupMode, setPopupMode] = useState<'3d' | '2d'>('3d');
+
+  // Dedicated Practice Mode screen
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [practiceInitialCaseId, setPracticeInitialCaseId] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const tabRefs = useRef<Record<CfopCategoryKey, HTMLButtonElement | null>>({
@@ -216,8 +222,41 @@ export function HandbookView() {
     });
   }
 
+  function handleOpenPractice(caseId?: string) {
+    setPopupCaseId(null);
+    setPracticeInitialCaseId(caseId ?? null);
+    setPracticeOpen(true);
+  }
+
+  const allCasesInCategory = useMemo(() => {
+    const list: { item: CfopCase; groupTitle: string }[] = [];
+    for (const g of groups) {
+      for (const item of g.cases) {
+        list.push({ item, groupTitle: g.title });
+      }
+    }
+    return list;
+  }, [groups]);
+
   const activeLearned = learnedCounts[activeCat];
   const activePct = Math.round((activeLearned / activeMeta.totalCases) * 100);
+
+  if (practiceOpen) {
+    const practicePool =
+      flatFilteredCases.length > 0
+        ? flatFilteredCases.map((e) => ({ item: e.item, groupTitle: e.groupTitle }))
+        : allCasesInCategory;
+    return (
+      <AlgPracticeView
+        categoryMeta={activeMeta}
+        cases={practicePool}
+        initialCaseId={practiceInitialCaseId}
+        learnedIds={learnedIds}
+        onToggleLearned={toggleLearned}
+        onBack={() => setPracticeOpen(false)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -238,7 +277,14 @@ export function HandbookView() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => handleOpenPractice()}
+              className="neo-btn bg-[#ef4444] text-white px-3 py-1.5 text-xs flex items-center gap-1.5"
+            >
+              <Dumbbell className="w-4 h-4" /> Luyện tập công thức
+            </button>
             <div className="px-2.5 py-1 rounded-xl bg-[#fef08a] border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 tab-nums">
               <Sparkles className="w-3.5 h-3.5" />
               <span>
@@ -612,40 +658,50 @@ export function HandbookView() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="space-y-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => void handleCopy(popupEntry.item)}
-                    className={`neo-btn py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
-                      copiedId === popupEntry.item.id
-                        ? 'bg-[#22c55e] text-zinc-900'
-                        : 'bg-white text-zinc-900'
-                    }`}
+                    onClick={() => handleOpenPractice(popupEntry.item.id)}
+                    className="neo-btn w-full py-2.5 px-3 bg-[#ef4444] text-white text-xs flex items-center justify-center gap-1.5"
                   >
-                    {copiedId === popupEntry.item.id ? (
-                      <>
-                        <Check className="w-4 h-4" /> Đã copy
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" /> Copy
-                      </>
-                    )}
+                    <Dumbbell className="w-4 h-4" /> Luyện tập công thức này
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleLearned(popupEntry.item.id)}
-                    aria-pressed={learnedIds.has(popupEntry.item.id)}
-                    className={`neo-btn py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
-                      learnedIds.has(popupEntry.item.id)
-                        ? 'bg-[#22c55e] text-zinc-900'
-                        : 'bg-[#fef08a] text-zinc-900'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    {learnedIds.has(popupEntry.item.id) ? 'Đã thuộc' : 'Đánh dấu'}
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(popupEntry.item)}
+                      className={`neo-btn py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
+                        copiedId === popupEntry.item.id
+                          ? 'bg-[#22c55e] text-zinc-900'
+                          : 'bg-white text-zinc-900'
+                      }`}
+                    >
+                      {copiedId === popupEntry.item.id ? (
+                        <>
+                          <Check className="w-4 h-4" /> Đã copy
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" /> Copy
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleLearned(popupEntry.item.id)}
+                      aria-pressed={learnedIds.has(popupEntry.item.id)}
+                      className={`neo-btn py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
+                        learnedIds.has(popupEntry.item.id)
+                          ? 'bg-[#22c55e] text-zinc-900'
+                          : 'bg-[#fef08a] text-zinc-900'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      {learnedIds.has(popupEntry.item.id) ? 'Đã thuộc' : 'Đánh dấu'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
