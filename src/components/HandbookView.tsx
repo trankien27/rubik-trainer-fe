@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Box,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Image as ImageIcon,
   RotateCcw,
   Search,
   Sparkles,
@@ -16,6 +18,7 @@ import {
   type CfopCase,
   type CfopCategoryKey,
 } from '../data/cfopHandbook';
+import { Cube3DPreview } from './Cube3DPreview';
 
 const LEARNED_STORAGE_KEY = 'rubik_trainer_cfop_learned_v1';
 
@@ -39,6 +42,7 @@ export function HandbookView() {
   const [learnedIds, setLearnedIds] = useState<Set<string>>(() => loadLearnedIds());
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [detailCase, setDetailCase] = useState<{ item: CfopCase; groupTitle: string } | null>(null);
+  const [previewMode, setPreviewMode] = useState<'3d' | '2d'>('3d');
 
   const tabRefs = useRef<Record<CfopCategoryKey, HTMLButtonElement | null>>({
     f2l: null,
@@ -455,9 +459,12 @@ export function HandbookView() {
                         {/* Diagram Image */}
                         <button
                           type="button"
-                          onClick={() => setDetailCase({ item, groupTitle: group.title })}
-                          className="mx-auto p-1 rounded-xl hover:bg-zinc-50 transition-colors cursor-pointer"
-                          title={`Phóng to ${item.label}`}
+                          onClick={() => {
+                            setPreviewMode('3d');
+                            setDetailCase({ item, groupTitle: group.title });
+                          }}
+                          className="group relative mx-auto p-1.5 rounded-xl hover:bg-zinc-50 transition-colors cursor-pointer"
+                          title={`Xem mô phỏng 3D cho ${item.label}`}
                         >
                           <img
                             src={item.image}
@@ -467,6 +474,9 @@ export function HandbookView() {
                             height={104}
                             className="w-24 h-24 md:w-28 md:h-28 object-contain select-none"
                           />
+                          <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-zinc-900 bg-white group-hover:bg-[#dbeafe] text-[10px] font-black text-zinc-800 transition-colors">
+                            <Box className="w-3 h-3" /> Xem 3D
+                          </span>
                         </button>
 
                         {/* Algorithm Box + Copy */}
@@ -504,23 +514,43 @@ export function HandbookView() {
         )}
       </div>
 
-      {/* Native <dialog> for zoomed case detail */}
+      {/* Native <dialog> for 3D & 2D case preview */}
       <dialog
         ref={dialogRef}
         onClose={() => setDetailCase(null)}
         onClick={(e) => {
           if (e.target === dialogRef.current) setDetailCase(null);
         }}
-        className="m-auto p-0 bg-transparent backdrop:bg-black/50 max-w-md w-[calc(100%-1.5rem)]"
+        className="m-auto p-0 bg-transparent backdrop:bg-black/50 max-w-lg w-[calc(100%-1.5rem)]"
       >
         {detailCase && (
-          <div className="neo-card p-4 space-y-4">
+          <div className="neo-card p-4 space-y-3.5">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-lg border-2 border-zinc-900 bg-[#fef08a] text-xs font-black">
                     {activeMeta.shortLabel} • {detailCase.item.label}
                   </span>
+                  <div className="inline-flex rounded-lg border-2 border-zinc-900 overflow-hidden text-[11px] font-black">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('3d')}
+                      className={`px-2 py-0.5 flex items-center gap-1 cursor-pointer ${
+                        previewMode === '3d' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-800'
+                      }`}
+                    >
+                      <Box className="w-3 h-3" /> 3D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('2d')}
+                      className={`px-2 py-0.5 flex items-center gap-1 border-l-2 border-zinc-900 cursor-pointer ${
+                        previewMode === '2d' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-800'
+                      }`}
+                    >
+                      <ImageIcon className="w-3 h-3" /> 2D
+                    </button>
+                  </div>
                 </div>
                 <p className="text-xs font-bold text-zinc-600 mt-1">{detailCase.groupTitle}</p>
               </div>
@@ -534,13 +564,17 @@ export function HandbookView() {
               </button>
             </div>
 
-            <div className="flex justify-center py-2 bg-zinc-50 rounded-xl border-2 border-zinc-900">
-              <img
-                src={detailCase.item.image}
-                alt={`${activeMeta.shortLabel} ${detailCase.item.label}`}
-                className="w-44 h-44 object-contain select-none"
-              />
-            </div>
+            {previewMode === '3d' ? (
+              <Cube3DPreview algorithm={detailCase.item.algorithm} category={activeCat} />
+            ) : (
+              <div className="flex justify-center py-4 bg-zinc-50 rounded-xl border-2 border-zinc-900">
+                <img
+                  src={detailCase.item.image}
+                  alt={`${activeMeta.shortLabel} ${detailCase.item.label}`}
+                  className="w-48 h-48 object-contain select-none"
+                />
+              </div>
+            )}
 
             <div className="p-3 rounded-xl bg-[#fef9c3] border-2 border-zinc-900 font-mono text-sm md:text-base font-black text-zinc-900 text-center break-words">
               {detailCase.item.algorithm}
