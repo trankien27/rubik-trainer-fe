@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Timer, Trophy, Swords, LogIn, LogOut, User as UserIcon } from 'lucide-react';
+import { Timer, Trophy, Swords, BookOpen, LogIn, LogOut, User as UserIcon, Shield } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import { generateScramble3x3 } from './lib/cubeEngine';
 import { TimerView } from './components/TimerView';
 import { LeaderboardView } from './components/LeaderboardView';
 import { SoloBattleView } from './components/SoloBattleView';
+import { HandbookView } from './components/HandbookView';
+import { AdminDashboardView } from './components/AdminDashboardView';
 import { AuthModal } from './components/AuthModal';
-import type {
-  SessionDto,
-  SessionStatsDto,
-  SolveDto,
-  SolvePenalty,
-  UserDto,
+import {
+  USER_ROLE,
+  type SessionDto,
+  type SessionStatsDto,
+  type SolveDto,
+  type SolvePenalty,
+  type UserDto,
 } from './types/api';
 
 const GUEST_SOLVES_KEY = 'rubik_trainer_guest_solves';
@@ -89,8 +92,9 @@ function recomputeSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; stats: S
 }
 
 export default function App() {
-  const [tab, setTab] = useState<'timer' | 'leaderboard' | 'solo'>('timer');
+  const [tab, setTab] = useState<'timer' | 'leaderboard' | 'solo' | 'handbook' | 'admin'>('timer');
   const [user, setUser] = useState<UserDto | null>(null);
+  const isAdmin = user?.role === USER_ROLE.ADMIN;
   const [showAuth, setShowAuth] = useState(false);
 
   const [scramble, setScramble] = useState(() => generateScramble3x3());
@@ -318,6 +322,7 @@ export default function App() {
   function handleLogout() {
     setStoredToken(null);
     setUser(null);
+    if (tab === 'admin') setTab('timer');
     loadGuestData();
   }
 
@@ -336,7 +341,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm md:text-base font-black tracking-tight leading-none">RUBIKTRAINER</h1>
-              <span className="hidden sm:inline text-[11px] font-bold text-zinc-500">WCA Timer • BXH • Solo 1v1</span>
+              <span className="hidden sm:inline text-[11px] font-bold text-zinc-500">WCA Timer • BXH • Solo 1v1 • Cẩm nang</span>
             </div>
           </div>
 
@@ -366,6 +371,24 @@ export default function App() {
             >
               <Swords className="w-4 h-4" /> Solo 1v1
             </button>
+            <button
+              onClick={() => setTab('handbook')}
+              className={`neo-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 ${
+                tab === 'handbook' ? 'bg-[#22c55e] text-zinc-900' : 'bg-white text-zinc-900'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" /> Cẩm nang
+            </button>
+            {isAdmin && (
+              <button
+                onClick={() => setTab('admin')}
+                className={`neo-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 ${
+                  tab === 'admin' ? 'bg-[#9333ea] text-white' : 'bg-white text-zinc-900'
+                }`}
+              >
+                <Shield className="w-4 h-4" /> Admin
+              </button>
+            )}
           </nav>
 
           {/* Auth Controls */}
@@ -422,35 +445,59 @@ export default function App() {
         {tab === 'solo' && (
           <SoloBattleView user={user} onRequireLogin={() => setShowAuth(true)} />
         )}
+
+        {tab === 'handbook' && <HandbookView />}
+
+        {tab === 'admin' && isAdmin && user && (
+          <AdminDashboardView currentUser={user} />
+        )}
       </main>
 
       {/* Mobile Fixed Bottom Navigation (Neo-Brutalist Pocket) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#fffdf5] border-t-[2.5px] border-zinc-900 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
-        <div className="grid grid-cols-3 gap-2 max-w-md mx-auto">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#fffdf5] border-t-[2.5px] border-zinc-900 px-2 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
+        <div className={`grid gap-1.5 max-w-md mx-auto ${isAdmin ? 'grid-cols-5' : 'grid-cols-4'}`}>
           <button
             onClick={() => setTab('timer')}
-            className={`neo-btn py-2 text-xs flex items-center justify-center gap-1.5 ${
+            className={`neo-btn py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
               tab === 'timer' ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-900'
             }`}
           >
-            <Timer className="w-4 h-4" /> Timer
+            <Timer className="w-3.5 h-3.5 shrink-0" /> Timer
           </button>
           <button
             onClick={() => setTab('solo')}
-            className={`neo-btn py-2 text-xs flex items-center justify-center gap-1.5 ${
+            className={`neo-btn py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
               tab === 'solo' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
             }`}
           >
-            <Swords className="w-4 h-4" /> Solo
+            <Swords className="w-3.5 h-3.5 shrink-0" /> Solo
           </button>
           <button
             onClick={() => setTab('leaderboard')}
-            className={`neo-btn py-2 text-xs flex items-center justify-center gap-1.5 ${
+            className={`neo-btn py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
               tab === 'leaderboard' ? 'bg-[#facc15] text-zinc-900' : 'bg-white text-zinc-900'
             }`}
           >
-            <Trophy className="w-4 h-4" /> BXH
+            <Trophy className="w-3.5 h-3.5 shrink-0" /> BXH
           </button>
+          <button
+            onClick={() => setTab('handbook')}
+            className={`neo-btn py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
+              tab === 'handbook' ? 'bg-[#22c55e] text-zinc-900' : 'bg-white text-zinc-900'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 shrink-0" /> CFOP
+          </button>
+          {isAdmin && (
+            <button
+              onClick={() => setTab('admin')}
+              className={`neo-btn py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
+                tab === 'admin' ? 'bg-[#9333ea] text-white' : 'bg-white text-zinc-900'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 shrink-0" /> Admin
+            </button>
+          )}
         </div>
       </nav>
 

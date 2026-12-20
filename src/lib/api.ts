@@ -1,4 +1,8 @@
 import type {
+  AdminDashboardDto,
+  AdminResetPasswordResponse,
+  AdminUserAchievementsDto,
+  AdminUserDto,
   AuthResponse,
   GlobalLeaderboardEntryDto,
   MatchHistoryDto,
@@ -85,4 +89,24 @@ export const api = {
 
   // Solo Match History
   getMatchHistory: () => request<MatchHistoryDto[]>('/api/matches/history'),
+
+  // Admin
+  getAdminDashboard: (search?: string) =>
+    request<AdminDashboardDto>(
+      `/api/admin/dashboard${search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''}`
+    ),
+  getAdminUserAchievements: (userId: string) =>
+    request<AdminUserAchievementsDto>(`/api/admin/users/${userId}/achievements`),
+  adminResetPassword: (userId: string, newPassword?: string) =>
+    request<AdminResetPasswordResponse>(`/api/admin/users/${userId}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword: newPassword?.trim() || null }),
+    }),
+  adminSetUserRole: (userId: string, role: number) =>
+    request<AdminUserDto>(`/api/admin/users/${userId}/role`, {
+      method: 'PUT',
+      body: JSON.stringify({ role }),
+    }),
+  adminDeleteSolve: (solveId: string) =>
+    request<void>(`/api/admin/solves/${solveId}`, { method: 'DELETE' }),
 };

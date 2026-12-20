@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as signalR from '@microsoft/signalr';
-import { Swords, Copy, Check, LogOut, Trophy, History } from 'lucide-react';
+import { Swords, Copy, Check, LogOut, Trophy, History, Globe, Monitor } from 'lucide-react';
 import { api, getStoredToken } from '../lib/api';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
 import { useWcaTimer, type TimerPhase } from '../hooks/useWcaTimer';
 import { CubeNet2D } from './CubeNet2D';
+import { LocalSoloView } from './LocalSoloView';
 import type { MatchHistoryDto, SoloRoomSnapshot, SolvePenalty, UserDto } from '../types/api';
 
 interface SoloBattleViewProps {
@@ -30,6 +31,7 @@ function extractHubError(err: unknown, fallback: string): string {
 }
 
 export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
+  const [soloMode, setSoloMode] = useState<'online' | 'local'>(() => (user ? 'online' : 'local'));
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState<SoloRoomSnapshot | null>(null);
   const [format, setFormat] = useState<'FIRST_TO_5' | 'BO5' | 'AO5'>('FIRST_TO_5');
@@ -202,25 +204,61 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
     setTimeout(() => setCopied(false), 1800);
   }
 
+  const modeSwitcher = (
+    <div className="neo-card p-2 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setSoloMode('online')}
+        className={`neo-btn flex-1 py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
+          soloMode === 'online' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
+        }`}
+      >
+        <Globe className="w-4 h-4" /> Solo Online (Mã phòng)
+      </button>
+      <button
+        type="button"
+        onClick={() => setSoloMode('local')}
+        className={`neo-btn flex-1 py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
+          soloMode === 'local' ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-900'
+        }`}
+      >
+        <Monitor className="w-4 h-4" /> Solo cùng 1 máy (2 người)
+      </button>
+    </div>
+  );
+
+  if (soloMode === 'local') {
+    return (
+      <div className="space-y-4">
+        {modeSwitcher}
+        <LocalSoloView user={user} />
+      </div>
+    );
+  }
+
   if (!user) {
     return (
-      <div className="neo-card p-8 text-center space-y-3">
-        <div className="inline-flex p-3 rounded-2xl bg-[#ef4444] text-white border-2 border-zinc-900">
-          <Swords className="w-7 h-7" />
+      <div className="space-y-4">
+        {modeSwitcher}
+        <div className="neo-card p-8 text-center space-y-3">
+          <div className="inline-flex p-3 rounded-2xl bg-[#ef4444] text-white border-2 border-zinc-900">
+            <Swords className="w-7 h-7" />
+          </div>
+          <h2 className="text-xl font-black">Solo Đối Đầu 1v1 Online</h2>
+          <p className="text-xs font-bold text-zinc-600 max-w-md mx-auto">
+            Đăng nhập để tạo phòng có mã mời, đấu cùng scramble thời gian thực với bạn bè trên 2 thiết bị khác nhau. Hoặc chuyển sang tab <strong>Solo cùng 1 máy</strong> để chơi ngay không cần đăng nhập!
+          </p>
+          <button onClick={onRequireLogin} className="neo-btn bg-[#ef4444] text-white px-5 py-2.5 text-xs">
+            Đăng nhập để vào đấu trường Online
+          </button>
         </div>
-        <h2 className="text-xl font-black">Solo Đối Đầu 1v1 Realtime</h2>
-        <p className="text-xs font-bold text-zinc-600 max-w-md mx-auto">
-          Đăng nhập để tạo phòng có mã mời, đấu cùng scramble thời gian thực với bạn bè theo thể thức First to 5, BO5 hoặc Ao5 Battle.
-        </p>
-        <button onClick={onRequireLogin} className="neo-btn bg-[#ef4444] text-white px-5 py-2.5 text-xs">
-          Đăng nhập để vào đấu trường
-        </button>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {!room && modeSwitcher}
       {error && (
         <div className="neo-card p-3.5 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">{error}</div>
       )}

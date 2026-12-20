@@ -1,8 +1,14 @@
+export const USER_ROLE = {
+  ADMIN: 1,
+  USER: 2,
+} as const;
+
 export interface UserDto {
   id: string;
   email: string;
   username: string;
   displayName: string;
+  role: number; // 1 = Admin, 2 = User
   createdAt: string;
 }
 
@@ -136,4 +142,64 @@ export interface MatchHistoryDto {
   createdAt: string;
   finishedAt: string | null;
   rounds: SoloRoundRecord[];
+}
+
+export interface AdminStatsDto {
+  totalUsers: number;
+  totalSolves: number;
+  totalMatches: number;
+  adminCount: number;
+}
+
+export interface AdminUserDto {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string;
+  role: number;
+  totalSolves: number;
+  bestSingleMs: number | null;
+  bestAo5Ms: number | null;
+  bestAo12Ms: number | null;
+  soloWins: number;
+  soloLosses: number;
+  createdAt: string;
+}
+
+export interface AdminDashboardDto {
+  stats: AdminStatsDto;
+  users: AdminUserDto[];
+}
+
+export interface AdminResetPasswordResponse {
+  userId: string;
+  username: string;
+  temporaryPassword: string;
+}
+
+export interface AdminUserSessionSummaryDto {
+  id: string;
+  name: string;
+  eventType: string;
+  solveCount: number;
+  createdAt: string;
+}
+
+export interface AdminUserSolveDto {
+  id: string;
+  sessionName: string;
+  rawMs: number;
+  penalty: SolvePenalty;
+  effectiveMs: number | null;
+  scramble: string;
+  ao5Ms: number | null;
+  ao12Ms: number | null;
+  createdAt: string;
+}
+
+export interface AdminUserAchievementsDto {
+  user: AdminUserDto;
+  sessions: AdminUserSessionSummaryDto[];
+  recentSolves: AdminUserSolveDto[];
+  recentMatches: MatchHistoryDto[];
 }
