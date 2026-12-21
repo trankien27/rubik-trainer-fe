@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Timer, Trophy, Swords, BookOpen, LogIn, LogOut, User as UserIcon, Shield } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import { generateScramble3x3 } from './lib/cubeEngine';
 import { TimerView } from './components/TimerView';
-import { LeaderboardView } from './components/LeaderboardView';
-import { SoloBattleView } from './components/SoloBattleView';
-import { HandbookView } from './components/HandbookView';
-import { AdminDashboardView } from './components/AdminDashboardView';
 import { AuthModal } from './components/AuthModal';
+
+const LeaderboardView = lazy(() =>
+  import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView }))
+);
+const SoloBattleView = lazy(() =>
+  import('./components/SoloBattleView').then((m) => ({ default: m.SoloBattleView }))
+);
+const HandbookView = lazy(() =>
+  import('./components/HandbookView').then((m) => ({ default: m.HandbookView }))
+);
+const AdminDashboardView = lazy(() =>
+  import('./components/AdminDashboardView').then((m) => ({ default: m.AdminDashboardView }))
+);
 import {
   USER_ROLE,
   type SessionDto,
@@ -438,19 +447,27 @@ export default function App() {
           />
         )}
 
-        {tab === 'leaderboard' && (
-          <LeaderboardView user={user} onRequireLogin={() => setShowAuth(true)} />
-        )}
+        <Suspense
+          fallback={
+            <div className="neo-card p-8 text-center text-sm font-black text-zinc-600">
+              Đang tải màn hình...
+            </div>
+          }
+        >
+          {tab === 'leaderboard' && (
+            <LeaderboardView user={user} onRequireLogin={() => setShowAuth(true)} />
+          )}
 
-        {tab === 'solo' && (
-          <SoloBattleView user={user} onRequireLogin={() => setShowAuth(true)} />
-        )}
+          {tab === 'solo' && (
+            <SoloBattleView user={user} onRequireLogin={() => setShowAuth(true)} />
+          )}
 
-        {tab === 'handbook' && <HandbookView user={user} />}
+          {tab === 'handbook' && <HandbookView user={user} />}
 
-        {tab === 'admin' && isAdmin && user && (
-          <AdminDashboardView currentUser={user} />
-        )}
+          {tab === 'admin' && isAdmin && user && (
+            <AdminDashboardView currentUser={user} />
+          )}
+        </Suspense>
       </main>
 
       {/* Mobile Fixed Bottom Navigation (Neo-Brutalist Pocket) */}

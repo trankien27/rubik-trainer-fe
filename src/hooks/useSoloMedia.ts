@@ -1,12 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as signalR from '@microsoft/signalr';
 
-const ICE_SERVERS: RTCConfiguration = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ],
-};
+const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
+
+function buildRtcConfig(): RTCConfiguration {
+  const iceServers: RTCIceServer[] = [...DEFAULT_STUN_SERVERS];
+
+  // Option 1: Full JSON array via VITE_ICE_SERVERS_JSON (e.g. Cloudflare Calls / Metered)
+  const rawJson = import.meta.env.VITE_ICE_SERVERS_JSON as string | undefined;
+  if (rawJson?.trim()) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) {
+        iceServers.push(...(parsed as RTCIceServer[]));
+      }
+    } catch {
+      // ignore invalid JSON and fall back to STUN + simple TURN vars
+    }
+  }
+
+  // Option 2: Simple comma-separated TURN URLs + credentials
+  const turnUrlsRaw = import.meta.env.VITE_TURN_URLS as string | undefined;
+  const turnUsername = (import.meta.env.VITE_TURN_USERNAME as string | undefined)?.trim();
+  const turnCredential = (import.meta.env.VITE_TURN_CREDENTIAL as string | undefined)?.trim();
+  if (turnUrlsRaw?.trim()) {
+    const urls = turnUrlsRaw
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (urls.length > 0) {
+      iceServers.push({
+        urls,
+        ...(turnUsername ? { username: turnUsername } : {}),
+        ...(turnCredential ? { credential: turnCredential } : {}),
+      });
+    }
+  }
+
+  return {
+    iceServers,
+    iceCandidatePoolSize: 4,
+  };
+}
 
 interface UseSoloMediaOptions {
   connection: signalR.HubConnection | null;
@@ -180,7 +219,7 @@ export function useSoloMedia({
   const ensurePeerConnection = useCallback(() => {
     if (pcRef.current) return pcRef.current;
 
-    const pc = new RTCPeerConnection(ICE_SERVERS);
+    const pc = new RTCPeerConnection(buildRtcConfig());
     const remote = new MediaStream();
     remoteStreamRef.current = remote;
     setRemoteStream(remote);

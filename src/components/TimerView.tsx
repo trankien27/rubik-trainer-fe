@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   RefreshCw,
   Volume2,
@@ -10,16 +10,11 @@ import {
   Grid2x2,
   X,
 } from 'lucide-react';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from 'recharts';
 import { CubeNet2D } from './CubeNet2D';
+
+const SolveTrendChart = lazy(() =>
+  import('./SolveTrendChart').then((m) => ({ default: m.SolveTrendChart }))
+);
 import { useWcaTimer } from '../hooks/useWcaTimer';
 import {
   formatAverageDisplay,
@@ -370,41 +365,15 @@ export function TimerView({
               </div>
             </div>
             {chartData.length >= 2 ? (
-              <div className="h-44 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="n" tick={{ fontSize: 11, fontWeight: 700 }} />
-                    <YAxis tick={{ fontSize: 11, fontWeight: 700 }} width={36} unit="s" />
-                    <Tooltip
-                      contentStyle={{
-                        border: '2px solid #111827',
-                        borderRadius: '10px',
-                        fontWeight: 700,
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="single"
-                      name="Single (s)"
-                      stroke="#3b82f6"
-                      strokeWidth={2.5}
-                      dot={{ r: 3, fill: '#3b82f6', stroke: '#111827', strokeWidth: 1.5 }}
-                      connectNulls
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="ao5"
-                      name="Ao5 (s)"
-                      stroke="#ef4444"
-                      strokeWidth={2.5}
-                      dot={false}
-                      connectNulls
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+              <Suspense
+                fallback={
+                  <div className="h-44 flex items-center justify-center text-xs font-bold text-zinc-500">
+                    Đang tải biểu đồ...
+                  </div>
+                }
+              >
+                <SolveTrendChart data={chartData} />
+              </Suspense>
             ) : (
               <div className="h-28 flex items-center justify-center text-xs font-bold text-zinc-500 bg-[#fef9c3] rounded-xl border-2 border-dashed border-zinc-900">
                 Giải ít nhất 2 lượt để hiển thị biểu đồ tiến bộ
