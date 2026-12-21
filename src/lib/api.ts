@@ -3,6 +3,8 @@ import type {
   AdminResetPasswordResponse,
   AdminUserAchievementsDto,
   AdminUserDto,
+  AlgPracticeSolveDto,
+  AlgPracticeStateResponse,
   AuthResponse,
   GlobalLeaderboardEntryDto,
   MatchHistoryDto,
@@ -109,4 +111,26 @@ export const api = {
     }),
   adminDeleteSolve: (solveId: string) =>
     request<void>(`/api/admin/solves/${solveId}`, { method: 'DELETE' }),
+
+  // CFOP Algorithm Practice & Learned Progress
+  getAlgPracticeState: () => request<AlgPracticeStateResponse>('/api/alg-practice/state'),
+  createAlgPracticeSolve: (body: {
+    caseId: string;
+    category: 'f2l' | 'oll' | 'pll';
+    rawMs: number;
+    penalty: SolvePenalty;
+  }) => request<AlgPracticeSolveDto>('/api/alg-practice/solves', { method: 'POST', body: JSON.stringify(body) }),
+  updateAlgPracticeSolve: (id: string, body: { penalty: SolvePenalty }) =>
+    request<AlgPracticeSolveDto>(`/api/alg-practice/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteAlgPracticeSolve: (id: string) =>
+    request<void>(`/api/alg-practice/solves/${id}`, { method: 'DELETE' }),
+  clearAlgPracticeCaseSolves: (caseId: string) =>
+    request<void>(`/api/alg-practice/cases/${encodeURIComponent(caseId)}/solves`, { method: 'DELETE' }),
+  setAlgLearned: (caseId: string, body: { category: 'f2l' | 'oll' | 'pll'; learned: boolean }) =>
+    request<void>(`/api/alg-practice/learned/${encodeURIComponent(caseId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  resetAlgCategoryLearned: (category: 'f2l' | 'oll' | 'pll') =>
+    request<void>(`/api/alg-practice/learned/category/${category}`, { method: 'DELETE' }),
 };

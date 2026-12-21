@@ -203,3 +203,18 @@ export interface AdminUserAchievementsDto {
   recentSolves: AdminUserSolveDto[];
   recentMatches: MatchHistoryDto[];
 }
+
+export interface AlgPracticeSolveDto {
+  id: string;
+  caseId: string;
+  category: 'f2l' | 'oll' | 'pll';
+  rawMs: number;
+  penalty: SolvePenalty;
+  effectiveMs: number | null;
+  createdAt: string;
+}
+
+export interface AlgPracticeStateResponse {
+  learnedCaseIds: string[];
+  solves: AlgPracticeSolveDto[];
+}

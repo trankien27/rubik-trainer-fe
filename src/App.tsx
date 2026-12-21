@@ -446,7 +446,7 @@ export default function App() {
           <SoloBattleView user={user} onRequireLogin={() => setShowAuth(true)} />
         )}
 
-        {tab === 'handbook' && <HandbookView />}
+        {tab === 'handbook' && <HandbookView user={user} />}
 
         {tab === 'admin' && isAdmin && user && (
           <AdminDashboardView currentUser={user} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Box,
@@ -6,10 +6,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Copy,
   Dumbbell,
   Eye,
   EyeOff,
+  HardDrive,
   History,
   Image as ImageIcon,
   Shuffle,
@@ -20,9 +22,10 @@ import {
 } from 'lucide-react';
 import type { CfopCase, CfopCategoryMeta } from '../data/cfopHandbook';
 import { useWcaTimer } from '../hooks/useWcaTimer';
+import { api } from '../lib/api';
 import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
-import type { SolvePenalty } from '../types/api';
+import type { AlgPracticeSolveDto, SolvePenalty, UserDto } from '../types/api';
 import { Cube3DPreview } from './Cube3DPreview';
 
 export interface PracticeCaseItem {
@@ -30,27 +33,14 @@ export interface PracticeCaseItem {
   groupTitle: string;
 }
 
-interface PracticeAttempt {
+export interface PracticeAttempt {
   id: string;
   rawMs: number;
   penalty: SolvePenalty;
   createdAt: string;
 }
 
-type PracticeStore = Record<string, PracticeAttempt[]>;
-
-const PRACTICE_STORAGE_KEY = 'rubik_trainer_alg_practice_v1';
-
-function loadPracticeStore(): PracticeStore {
-  try {
-    const raw = localStorage.getItem(PRACTICE_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as PracticeStore) : {};
-  } catch {
-    return {};
-  }
-}
+export type PracticeStore = Record<string, PracticeAttempt[]>;
 
 /**
  * Computes the exact inverse (Setup) algorithm from a solve algorithm:
@@ -90,19 +80,25 @@ function getEffectiveMs(attempt: PracticeAttempt): number | null {
 }
 
 interface AlgPracticeViewProps {
+  user: UserDto | null;
   categoryMeta: CfopCategoryMeta;
   cases: PracticeCaseItem[];
   initialCaseId?: string | null;
   learnedIds: Set<string>;
+  practiceStore: PracticeStore;
+  onChangeStore: React.Dispatch<React.SetStateAction<PracticeStore>>;
   onToggleLearned: (caseId: string) => void;
   onBack: () => void;
 }
 
 export function AlgPracticeView({
+  user,
   categoryMeta,
   cases,
   initialCaseId,
   learnedIds,
+  practiceStore: store,
+  onChangeStore: setStore,
   onToggleLearned,
   onBack,
 }: AlgPracticeViewProps) {
@@ -115,15 +111,9 @@ export function AlgPracticeView({
   const [inspectionEnabled, setInspectionEnabled] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [copiedField, setCopiedField] = useState<'setup' | 'solve' | null>(null);
-  const [store, setStore] = useState<PracticeStore>(() => loadPracticeStore());
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(store));
-    } catch {
-      // ignore quota errors
-    }
-  }, [store]);
+  const pendingCreatesRef = useRef<Map<string, Promise<AlgPracticeSolveDto | null>>>(new Map());
+  const deletedTempIdsRef = useRef<Set<string>>(new Set());
 
   const activeEntry = useMemo(
     () => cases.find((c) => c.item.id === currentCaseId) ?? cases[0] ?? null,
@@ -177,8 +167,9 @@ export function AlgPracticeView({
     (rawMs: number, penalty: SolvePenalty) => {
       if (!activeEntry) return;
       const caseId = activeEntry.item.id;
+      const tempId = user ? `temp-${crypto.randomUUID()}` : crypto.randomUUID();
       const nextAttempt: PracticeAttempt = {
-        id: crypto.randomUUID(),
+        id: tempId,
         rawMs,
         penalty,
         createdAt: new Date().toISOString(),
@@ -188,11 +179,34 @@ export function AlgPracticeView({
         [caseId]: [nextAttempt, ...(prev[caseId] ?? [])].slice(0, 100),
       }));
 
+      if (user) {
+        const createPromise = api
+          .createAlgPracticeSolve({
+            caseId,
+            category: categoryMeta.key,
+            rawMs,
+            penalty,
+          })
+          .catch(() => null);
+
+        pendingCreatesRef.current.set(tempId, createPromise);
+        void createPromise.then((saved) => {
+          pendingCreatesRef.current.delete(tempId);
+          if (deletedTempIdsRef.current.has(tempId) || !saved) return;
+          setStore((prev) => ({
+            ...prev,
+            [caseId]: (prev[caseId] ?? []).map((a) =>
+              a.id === tempId ? { ...a, id: saved.id, createdAt: saved.createdAt } : a
+            ),
+          }));
+        });
+      }
+
       if (practiceMode === 'random' && cases.length > 1) {
         pickRandomCase(caseId);
       }
     },
-    [activeEntry, cases.length, pickRandomCase, practiceMode]
+    [activeEntry, cases.length, categoryMeta.key, pickRandomCase, practiceMode, setStore, user]
   );
 
   const {
@@ -220,22 +234,48 @@ export function AlgPracticeView({
     setCurrentCaseId(cases[nextIdx].item.id);
   }
 
-  function handleUpdatePenalty(attemptId: string, penalty: SolvePenalty) {
+  async function handleUpdatePenalty(attemptId: string, penalty: SolvePenalty) {
     if (!activeEntry) return;
     const caseId = activeEntry.item.id;
     setStore((prev) => ({
       ...prev,
       [caseId]: (prev[caseId] ?? []).map((a) => (a.id === attemptId ? { ...a, penalty } : a)),
     }));
+
+    if (!user) return;
+    let targetId = attemptId;
+    if (attemptId.startsWith('temp-')) {
+      const pending = pendingCreatesRef.current.get(attemptId);
+      if (!pending) return;
+      const created = await pending;
+      if (!created || deletedTempIdsRef.current.has(attemptId)) return;
+      targetId = created.id;
+    }
+    await api.updateAlgPracticeSolve(targetId, { penalty }).catch(() => {});
   }
 
-  function handleDeleteAttempt(attemptId: string) {
+  async function handleDeleteAttempt(attemptId: string) {
     if (!activeEntry) return;
     const caseId = activeEntry.item.id;
     setStore((prev) => ({
       ...prev,
       [caseId]: (prev[caseId] ?? []).filter((a) => a.id !== attemptId),
     }));
+
+    if (!user) return;
+    if (attemptId.startsWith('temp-')) {
+      deletedTempIdsRef.current.add(attemptId);
+      const pending = pendingCreatesRef.current.get(attemptId);
+      if (pending) {
+        const created = await pending;
+        if (created) {
+          await api.deleteAlgPracticeSolve(created.id).catch(() => {});
+        }
+      }
+      deletedTempIdsRef.current.delete(attemptId);
+      return;
+    }
+    await api.deleteAlgPracticeSolve(attemptId).catch(() => {});
   }
 
   function handleClearCaseHistory() {
@@ -246,6 +286,9 @@ export function AlgPracticeView({
       delete next[caseId];
       return next;
     });
+    if (user) {
+      void api.clearAlgPracticeCaseSolves(caseId).catch(() => {});
+    }
   }
 
   async function handleCopyText(field: 'setup' | 'solve', text: string) {
@@ -620,19 +663,36 @@ export function AlgPracticeView({
 
           {/* Stats & Recorded Times for Current Case */}
           <div className="neo-card p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-xs font-black uppercase flex items-center gap-1.5 text-zinc-900">
                 <History className="w-4 h-4" /> Lịch sử giờ ({activeEntry.item.label})
               </h3>
-              {attempts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClearCaseHistory}
-                  className="neo-btn bg-white text-[#ef4444] px-2 py-0.5 text-[11px] flex items-center gap-1"
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`px-2 py-0.5 rounded-md border border-zinc-900 text-[10px] font-black flex items-center gap-1 ${
+                    user ? 'bg-[#dcfce7] text-zinc-900' : 'bg-zinc-100 text-zinc-600'
+                  }`}
                 >
-                  <Trash2 className="w-3 h-3" /> Xóa hết
-                </button>
-              )}
+                  {user ? (
+                    <>
+                      <Cloud className="w-3 h-3" /> Đã đồng bộ
+                    </>
+                  ) : (
+                    <>
+                      <HardDrive className="w-3 h-3" /> Cục bộ
+                    </>
+                  )}
+                </span>
+                {attempts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearCaseHistory}
+                    className="neo-btn bg-white text-[#ef4444] px-2 py-0.5 text-[11px] flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3" /> Xóa hết
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Mini stats grid */}

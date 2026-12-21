@@ -20,10 +20,39 @@ import {
   type CfopCase,
   type CfopCategoryKey,
 } from '../data/cfopHandbook';
-import { AlgPracticeView } from './AlgPracticeView';
+import { api } from '../lib/api';
+import type { AlgPracticeSolveDto, UserDto } from '../types/api';
+import { AlgPracticeView, type PracticeAttempt, type PracticeStore } from './AlgPracticeView';
 import { Cube3DPreview } from './Cube3DPreview';
 
 const LEARNED_STORAGE_KEY = 'rubik_trainer_cfop_learned_v1';
+const PRACTICE_STORAGE_KEY = 'rubik_trainer_alg_practice_v1';
+
+function loadLocalPracticeStore(): PracticeStore {
+  try {
+    const raw = localStorage.getItem(PRACTICE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as PracticeStore) : {};
+  } catch {
+    return {};
+  }
+}
+
+function groupSolvesByCase(solves: AlgPracticeSolveDto[]): PracticeStore {
+  const map: PracticeStore = {};
+  for (const s of solves) {
+    const item: PracticeAttempt = {
+      id: s.id,
+      rawMs: s.rawMs,
+      penalty: s.penalty,
+      createdAt: s.createdAt,
+    };
+    if (!map[s.caseId]) map[s.caseId] = [];
+    map[s.caseId].push(item);
+  }
+  return map;
+}
 
 function loadLearnedIds(): Set<string> {
   try {
@@ -44,13 +73,18 @@ interface FlatCaseEntry {
   groupTitle: string;
 }
 
-export function HandbookView() {
+interface HandbookViewProps {
+  user: UserDto | null;
+}
+
+export function HandbookView({ user }: HandbookViewProps) {
   const idPrefix = useId();
   const [activeCat, setActiveCat] = useState<CfopCategoryKey>('oll');
   const [search, setSearch] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'unlearned' | 'learned'>('all');
   const [learnedIds, setLearnedIds] = useState<Set<string>>(() => loadLearnedIds());
+  const [practiceStore, setPracticeStore] = useState<PracticeStore>(() => loadLocalPracticeStore());
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Popup state: null when closed; opens on card click directly in 3D mode
@@ -68,13 +102,44 @@ export function HandbookView() {
     pll: null,
   });
 
+  // Sync with backend when logged in; fallback to localStorage when guest
   useEffect(() => {
+    let cancelled = false;
+    if (!user) {
+      return;
+    }
+    api
+      .getAlgPracticeState()
+      .then((res) => {
+        if (cancelled) return;
+        setLearnedIds(new Set(res.learnedCaseIds));
+        setPracticeStore(groupSolvesByCase(res.solves));
+      })
+      .catch(() => {
+        // Keep local cache if backend is temporarily unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (user) return;
     try {
       localStorage.setItem(LEARNED_STORAGE_KEY, JSON.stringify([...learnedIds]));
     } catch {
       // ignore storage quota errors
     }
-  }, [learnedIds]);
+  }, [learnedIds, user]);
+
+  useEffect(() => {
+    if (user) return;
+    try {
+      localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(practiceStore));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [practiceStore, user]);
 
   const activeMeta = useMemo(
     () => CFOP_CATEGORIES.find((c) => c.key === activeCat) ?? CFOP_CATEGORIES[1],
@@ -192,12 +257,21 @@ export function HandbookView() {
   }
 
   function toggleLearned(caseId: string) {
+    const willBeLearned = !learnedIds.has(caseId);
     setLearnedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(caseId)) next.delete(caseId);
-      else next.add(caseId);
+      if (willBeLearned) next.add(caseId);
+      else next.delete(caseId);
       return next;
     });
+    if (user) {
+      const cat: CfopCategoryKey = caseId.startsWith('f2l-')
+        ? 'f2l'
+        : caseId.startsWith('pll-')
+          ? 'pll'
+          : 'oll';
+      void api.setAlgLearned(caseId, { category: cat, learned: willBeLearned }).catch(() => {});
+    }
   }
 
   async function handleCopy(item: CfopCase) {
@@ -220,6 +294,9 @@ export function HandbookView() {
       }
       return next;
     });
+    if (user) {
+      void api.resetAlgCategoryLearned(activeCat).catch(() => {});
+    }
   }
 
   function handleOpenPractice(caseId?: string) {
@@ -248,10 +325,13 @@ export function HandbookView() {
         : allCasesInCategory;
     return (
       <AlgPracticeView
+        user={user}
         categoryMeta={activeMeta}
         cases={practicePool}
         initialCaseId={practiceInitialCaseId}
         learnedIds={learnedIds}
+        practiceStore={practiceStore}
+        onChangeStore={setPracticeStore}
         onToggleLearned={toggleLearned}
         onBack={() => setPracticeOpen(false)}
       />
