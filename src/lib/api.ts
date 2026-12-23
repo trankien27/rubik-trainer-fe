@@ -23,6 +23,7 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const TOKEN_KEY = 'rubik_trainer_token';
+const REFRESH_TOKEN_KEY = 'rubik_trainer_refresh_token';
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -33,8 +34,99 @@ export function setStoredToken(token: string | null) {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getStoredToken();
+export function getStoredRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+export function setStoredRefreshToken(refreshToken: string | null) {
+  if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  else localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+export function setAuthTokens(token: string, refreshToken?: string | null) {
+  setStoredToken(token);
+  if (refreshToken) setStoredRefreshToken(refreshToken);
+}
+
+export function clearAuthTokens() {
+  setStoredToken(null);
+  setStoredRefreshToken(null);
+}
+
+function isJwtExpiringSoon(token: string, bufferSec = 120): boolean {
+  try {
+    const payloadPart = token.split('.')[1];
+    if (!payloadPart) return false;
+    const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(base64);
+    const payload = JSON.parse(json) as { exp?: number };
+    if (!payload.exp) return false;
+    const nowSec = Math.floor(Date.now() / 1000);
+    return payload.exp - nowSec <= bufferSec;
+  } catch {
+    return false;
+  }
+}
+
+let inFlightRefresh: Promise<string | null> | null = null;
+
+export async function refreshAccessToken(): Promise<string | null> {
+  if (inFlightRefresh) return inFlightRefresh;
+
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+
+  inFlightRefresh = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          clearAuthTokens();
+        }
+        return null;
+      }
+
+      const data = (await res.json()) as AuthResponse;
+      if (!data?.token) return null;
+      setAuthTokens(data.token, data.refreshToken ?? refreshToken);
+      return data.token;
+    } catch {
+      return null;
+    } finally {
+      inFlightRefresh = null;
+    }
+  })();
+
+  return inFlightRefresh;
+}
+
+export async function ensureFreshAccessToken(): Promise<string> {
+  const current = getStoredToken();
+  if (current && !isJwtExpiringSoon(current)) {
+    return current;
+  }
+  const refreshed = await refreshAccessToken();
+  return refreshed ?? current ?? '';
+}
+
+async function request<T>(path: string, options: RequestInit = {}, allowRetry = true): Promise<T> {
+  const isAuthBypass =
+    path.startsWith('/api/auth/login') ||
+    path.startsWith('/api/auth/register') ||
+    path.startsWith('/api/auth/refresh') ||
+    path.startsWith('/api/auth/logout');
+
+  let token = getStoredToken();
+  if (!isAuthBypass && ((!token && getStoredRefreshToken()) || (token && isJwtExpiringSoon(token, 60)))) {
+    const fresh = await refreshAccessToken();
+    if (fresh) token = fresh;
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -44,6 +136,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+
+  if (res.status === 401 && allowRetry && !isAuthBypass && getStoredRefreshToken()) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      return request<T>(path, options, false);
+    }
+  }
+
   if (!res.ok) {
     let msg = `Lỗi HTTP ${res.status}`;
     try {
@@ -64,6 +164,11 @@ export const api = {
     request<AuthResponse>('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
   login: (body: { emailOrUsername: string; password: string }) =>
     request<AuthResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  logout: (refreshToken?: string | null) =>
+    request<void>('/api/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken: refreshToken ?? null }),
+    }),
   me: () => request<UserDto>('/api/auth/me'),
 
   // Sessions

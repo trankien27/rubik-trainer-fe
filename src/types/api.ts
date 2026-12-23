@@ -15,6 +15,7 @@ export interface UserDto {
 export interface AuthResponse {
   token: string;
   user: UserDto;
+  refreshToken?: string | null;
 }
 
 export interface SessionDto {

@@ -19,7 +19,7 @@ import {
   Eye,
   Share2,
 } from 'lucide-react';
-import { api, getStoredToken } from '../lib/api';
+import { api, ensureFreshAccessToken } from '../lib/api';
 import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
 import { copyShareCardToClipboard, downloadShareCard } from '../lib/shareCard';
@@ -97,7 +97,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     const apiBase = import.meta.env.VITE_API_URL || '';
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(`${apiBase}/hubs/solo`, {
-        accessTokenFactory: () => getStoredToken() || '',
+        accessTokenFactory: () => ensureFreshAccessToken(),
       })
       .withAutomaticReconnect()
       .build();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X, LogIn, UserPlus, Shield, User as UserIcon, ArrowRight } from 'lucide-react';
-import { api, setStoredToken } from '../lib/api';
+import { api, setAuthTokens } from '../lib/api';
 import { USER_ROLE, type AuthResponse, type UserDto } from '../types/api';
 
 export type LoginRoleMode = 'admin' | 'user';
@@ -36,7 +36,7 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
         return;
       }
 
-      setStoredToken(res.token);
+      setAuthTokens(res.token, res.refreshToken);
       onSuccess(res.user, 'user');
       onClose();
     } catch (err) {
@@ -48,7 +48,7 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
 
   function handleChooseRoleMode(chosen: LoginRoleMode) {
     if (!pendingAdminAuth) return;
-    setStoredToken(pendingAdminAuth.token);
+    setAuthTokens(pendingAdminAuth.token, pendingAdminAuth.refreshToken);
     onSuccess(pendingAdminAuth.user, chosen);
     onClose();
   }

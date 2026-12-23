@@ -16,7 +16,12 @@ import {
   Pin,
   PinOff,
 } from 'lucide-react';
-import { api, getStoredToken, setStoredToken } from './lib/api';
+import {
+  api,
+  clearAuthTokens,
+  getStoredRefreshToken,
+  getStoredToken,
+} from './lib/api';
 import { generateScramble3x3 } from './lib/cubeEngine';
 import {
   applyUiTheme,
@@ -258,10 +263,11 @@ export default function App() {
     }
   }, [activeTheme]);
 
-  // Bootstrap auth on mount
+  // Bootstrap auth on mount (supports silent refresh when access token expired)
   useEffect(() => {
     const token = getStoredToken();
-    if (!token) {
+    const refreshToken = getStoredRefreshToken();
+    if (!token && !refreshToken) {
       loadGuestData();
       return;
     }
@@ -272,7 +278,7 @@ export default function App() {
         return loadUserSessions();
       })
       .catch(() => {
-        setStoredToken(null);
+        clearAuthTokens();
         loadGuestData();
       });
   }, [loadGuestData, loadUserSessions]);
@@ -465,7 +471,9 @@ export default function App() {
   }
 
   function handleLogout() {
-    setStoredToken(null);
+    const refreshToken = getStoredRefreshToken();
+    void api.logout(refreshToken).catch(() => {});
+    clearAuthTokens();
     try {
       sessionStorage.removeItem(ROLE_MODE_KEY);
     } catch {
