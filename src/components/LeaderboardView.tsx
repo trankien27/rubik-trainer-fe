@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Trophy, Medal, User as UserIcon, Globe, Swords, Calendar } from 'lucide-react';
+import { Trophy, Medal, User as UserIcon, Globe, Swords } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatMs } from '../lib/cubeEngine';
 import { DailyChallengeView } from './DailyChallengeView';
@@ -69,59 +69,66 @@ export function LeaderboardView({
         ? personalData?.topAo5 ?? []
         : personalData?.topAo12 ?? [];
 
+  if (scope === 'daily') {
+    return <DailyChallengeView user={user} onRequireLogin={onRequireLogin} />;
+  }
+
   return (
     <div className="space-y-4">
-      {/* Header Switcher */}
+      {/* Header Switcher (Only Community vs Personal; Daily Ao5 has its own Sidebar tab) */}
       <div className="neo-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-[#facc15] border-2 border-zinc-900">
-            <Trophy className="w-5 h-5 text-zinc-900" />
+          <div
+            className="p-2 rounded-xl"
+            style={{ backgroundColor: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+          >
+            <Trophy className="w-5 h-5" />
           </div>
           <div>
             <h2 className="text-lg font-black tracking-tight">Bảng Xếp Hạng 3x3x3</h2>
-            <p className="text-xs font-bold text-zinc-600">
+            <p className="text-xs font-semibold text-zinc-500">
               Theo dõi kỷ lục cá nhân &amp; tranh top Ao5 / Ao12 toàn hệ thống
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setScope('daily')}
-            className={`neo-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
-              scope === 'daily' ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-900'
-            }`}
-          >
-            <Calendar className="w-4 h-4" /> Daily Ao5
-          </button>
+        <div className="inline-flex p-1 rounded-xl bg-zinc-500/8 gap-1">
           <button
             onClick={() => setScope('global')}
-            className={`neo-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
-              scope === 'global' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              scope === 'global' ? 'shadow-xs' : 'text-zinc-600 hover:bg-white/60'
             }`}
+            style={
+              scope === 'global'
+                ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                : undefined
+            }
           >
-            <Globe className="w-4 h-4" /> BXH Cộng đồng
+            <Globe className="w-3.5 h-3.5" /> Cộng đồng
           </button>
           <button
             onClick={() => setScope('personal')}
-            className={`neo-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
-              scope === 'personal' ? 'bg-[#22c55e] text-zinc-900' : 'bg-white text-zinc-900'
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              scope === 'personal' ? 'shadow-xs' : 'text-zinc-600 hover:bg-white/60'
             }`}
+            style={
+              scope === 'personal'
+                ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                : undefined
+            }
           >
-            <UserIcon className="w-4 h-4" /> BXH Cá nhân
+            <UserIcon className="w-3.5 h-3.5" /> Cá nhân
           </button>
         </div>
       </div>
 
-      {error && scope !== 'daily' && (
+      {error && (
         <div className="neo-card p-4 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">
           {error} (Hãy chắc chắn Backend API và PostgreSQL đã chạy)
         </div>
       )}
 
-      {scope === 'daily' ? (
-        <DailyChallengeView user={user} onRequireLogin={onRequireLogin} />
-      ) : scope === 'global' ? (
+      {scope === 'global' ? (
         <div className="space-y-4">
           {/* Metric Filter */}
           <div className="flex flex-wrap items-center gap-2">

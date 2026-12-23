@@ -74,6 +74,7 @@ export function LlComboTrainerView({
 }: LlComboTrainerViewProps) {
   const [solves, setSolves] = useState<LlComboSolveDto[]>(() => (user ? [] : loadLocalCombos()));
   const [recentTimerSolves, setRecentTimerSolves] = useState<SolveDto[]>(timerSolves);
+  const [workspaceMode, setWorkspaceMode] = useState<'analytics' | 'drill'>('analytics');
   const [analyticsTab, setAnalyticsTab] = useState<'timer' | 'drill'>('timer');
   const [taggingSolve, setTaggingSolve] = useState<SolveDto | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(user));
@@ -303,6 +304,7 @@ export function LlComboTrainerView({
     setDrillMode('targeted');
     setRevealed(false);
     setActiveCombo(pickNextCombo('targeted', row.key));
+    setWorkspaceMode('drill');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -335,7 +337,7 @@ export function LlComboTrainerView({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
+      {/* Clean Workspace Header + 2-Mode Switcher */}
       <div className="neo-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <button
@@ -348,57 +350,99 @@ export function LlComboTrainerView({
           <div>
             <h2 className="text-base md:text-lg font-black tracking-tight flex items-center gap-1.5">
               <Flame className="w-5 h-5 text-orange-500" />
-              Last Layer Combo Trainer &amp; Phân Tích Điểm Yếu
+              Combo OLL + PLL
             </h2>
             <p className="text-xs font-semibold text-zinc-500">
-              Sinh Setup ngược chính xác từ cặp OLL + PLL • Tự đo Thời gian Khảo sát (Inspection) + Tổng LL
+              {workspaceMode === 'analytics'
+                ? 'Phân tích cặp combo OLL + PLL làm bạn chậm nhất'
+                : 'Luyện lặp lại Setup ngược — đo Khảo sát + Tổng LL'}
             </p>
           </div>
         </div>
 
-        {/* Drill Mode Selector */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { id: 'random', label: 'Ngẫu nhiên (57×21)', icon: Shuffle },
-              { id: 'learned', label: 'Chỉ case đã thuộc', icon: Sparkles },
-              {
-                id: 'weakest',
-                label: `Top ${Math.min(5, topWeakCombos.length)} chậm nhất`,
-                icon: Target,
-                disabled: topWeakCombos.length === 0,
-              },
-            ] as const
-          ).map((m) => {
-            const Icon = m.icon;
-            const active = drillMode === m.id;
-            const isDisabled = 'disabled' in m && m.disabled;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                disabled={isDisabled}
-                onClick={() => {
-                  setDrillMode(m.id);
-                  setTargetedKey(null);
-                  setRevealed(false);
-                  setActiveCombo(pickNextCombo(m.id));
-                }}
-                className={`neo-btn px-3 py-1.5 text-xs flex items-center gap-1.5 ${
-                  active ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-800'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" /> {m.label}
-              </button>
-            );
-          })}
+        {/* Clean 2-Mode Switcher: Phân tích điểm yếu vs Phòng Luyện */}
+        <div className="inline-flex p-1 rounded-xl bg-zinc-500/8 gap-1">
+          <button
+            type="button"
+            onClick={() => setWorkspaceMode('analytics')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              workspaceMode === 'analytics' ? 'shadow-xs' : 'text-zinc-600 hover:bg-white/60'
+            }`}
+            style={
+              workspaceMode === 'analytics'
+                ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                : undefined
+            }
+          >
+            <BarChart3 className="w-3.5 h-3.5" /> Phân tích điểm yếu
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkspaceMode('drill')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              workspaceMode === 'drill' ? 'shadow-xs' : 'text-zinc-600 hover:bg-white/60'
+            }`}
+            style={
+              workspaceMode === 'drill'
+                ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                : undefined
+            }
+          >
+            <Target className="w-3.5 h-3.5" /> Phòng Luyện (Drill)
+          </button>
         </div>
       </div>
 
-      {/* Main Split: Trainer (7 cols) + Analytics Summary (5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* LEFT: Setup + WCA Timer */}
-        <div className="lg:col-span-7 space-y-3">
+      {workspaceMode === 'drill' ? (
+        /* FOCUSED DRILL WORKSPACE */
+        <div className="max-w-3xl mx-auto space-y-3.5">
+          {/* Drill Mode Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'random', label: 'Ngẫu nhiên (57×21)', icon: Shuffle },
+                  { id: 'learned', label: 'Case đã thuộc', icon: Sparkles },
+                  {
+                    id: 'weakest',
+                    label: `Top ${Math.min(5, topWeakCombos.length)} chậm nhất`,
+                    icon: Target,
+                    disabled: topWeakCombos.length === 0,
+                  },
+                ] as const
+              ).map((m) => {
+                const Icon = m.icon;
+                const active = drillMode === m.id;
+                const isDisabled = 'disabled' in m && m.disabled;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => {
+                      setDrillMode(m.id);
+                      setTargetedKey(null);
+                      setRevealed(false);
+                      setActiveCombo(pickNextCombo(m.id));
+                    }}
+                    className={`neo-btn px-3 py-1.5 text-xs flex items-center gap-1.5 ${
+                      active ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" /> {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setWorkspaceMode('analytics')}
+              className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+            >
+              Xem bảng điểm yếu →
+            </button>
+          </div>
+
           {/* Setup Scramble Card */}
           <div className="neo-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -641,55 +685,72 @@ export function LlComboTrainerView({
             </div>
           )}
         </div>
-
-        {/* RIGHT: Weakness Analytics Dashboard (Strictly Separated: Full Timer vs Pure LL Drill) */}
-        <div className="lg:col-span-5 space-y-3">
-          {/* Analytics Source Switcher (2 clean tabs, zero unit mixing) */}
-          <div className="neo-card p-1.5 grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setAnalyticsTab('timer')}
-              className={`neo-btn py-2 px-2.5 text-xs flex items-center justify-center gap-1.5 ${
-                analyticsTab === 'timer' ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
-              }`}
-            >
-              Từ Timer thật ({taggedTimerAsCombos.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnalyticsTab('drill')}
-              className={`neo-btn py-2 px-2.5 text-xs flex items-center justify-center gap-1.5 ${
-                analyticsTab === 'drill' ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
-              }`}
-            >
-              Riêng OLL+PLL Drill ({solves.length})
-            </button>
-          </div>
-
-          {/* KPI Strip */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="neo-card-sm p-3">
-              <div className="text-[11px] font-bold text-zinc-500">
-                {analyticsTab === 'timer' ? 'TB bài giải (Timer)' : 'TB riêng OLL + PLL'}
-              </div>
-              <div className="text-2xl font-mono font-black tab-nums mt-0.5">
-                {formatMs(analyticsTab === 'timer' ? timerMeanMs : drillAnalytics.overallMeanMs)}
-              </div>
-              <div className="text-[10px] text-zinc-500">
-                {activeAnalytics.totalSolves} lượt • {activeAnalytics.uniqueCombos} cặp
-              </div>
-            </div>
-            <div className="neo-card-sm p-3">
-              <div className="text-[11px] font-bold text-zinc-500">Khảo sát TB (Inspection)</div>
-              <div className="text-2xl font-mono font-black text-amber-600 tab-nums mt-0.5">
-                {formatMs(activeAnalytics.overallAvgInspectionMs)}
-              </div>
-              <div className="text-[10px] text-zinc-500">
-                {analyticsTab === 'timer' ? 'Đo tự động trên Timer chính' : 'Đo tự động khi bật 15s'}
+      ) : (
+        /* SPACIOUS ANALYTICS WORKSPACE (Full-Width, Clean 2-Column) */
+        <div className="space-y-4">
+          {/* Top Bar: Source Switcher + KPIs */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+            <div className="md:col-span-4 neo-card p-2 flex flex-col justify-center gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsTab('timer')}
+                  className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    analyticsTab === 'timer' ? 'shadow-xs' : 'bg-white/60 text-zinc-700 hover:bg-white'
+                  }`}
+                  style={
+                    analyticsTab === 'timer'
+                      ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                      : undefined
+                  }
+                >
+                  Timer thật ({taggedTimerAsCombos.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsTab('drill')}
+                  className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    analyticsTab === 'drill' ? 'shadow-xs' : 'bg-white/60 text-zinc-700 hover:bg-white'
+                  }`}
+                  style={
+                    analyticsTab === 'drill'
+                      ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                      : undefined
+                  }
+                >
+                  LL Drill ({solves.length})
+                </button>
               </div>
             </div>
+
+            <div className="md:col-span-4 neo-card-sm p-3.5 flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-bold text-zinc-500">
+                  {analyticsTab === 'timer' ? 'TB bài giải (Timer)' : 'TB riêng OLL + PLL'}
+                </div>
+                <div className="text-2xl font-mono font-black tab-nums mt-0.5">
+                  {formatMs(analyticsTab === 'timer' ? timerMeanMs : drillAnalytics.overallMeanMs)}
+                </div>
+              </div>
+              <div className="text-right text-[11px] text-zinc-500">
+                <div>{activeAnalytics.totalSolves} lượt</div>
+                <div>{activeAnalytics.uniqueCombos} cặp</div>
+              </div>
+            </div>
+
+            <div className="md:col-span-4 neo-card-sm p-3.5 flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-bold text-zinc-500">Khảo sát TB (Inspection)</div>
+                <div className="text-2xl font-mono font-black text-amber-600 tab-nums mt-0.5">
+                  {formatMs(activeAnalytics.overallAvgInspectionMs)}
+                </div>
+              </div>
+              <div className="text-right text-[11px] text-zinc-500">Tự động đo 15s</div>
+            </div>
           </div>
 
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-7 space-y-3">
           {/* Top Slowest OLL+PLL Combos */}
           <div className="neo-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -804,6 +865,8 @@ export function LlComboTrainerView({
             )}
           </div>
 
+            </div>
+            <div className="lg:col-span-5 space-y-3">
           {/* Slowest Real Timer Solves Waiting for 1-Click OLL/PLL Tag (Shown on Timer Tab) */}
           {analyticsTab === 'timer' && slowUntaggedTimerSolves.length > 0 && (
             <div className="neo-card p-4 space-y-2.5">
@@ -888,8 +951,10 @@ export function LlComboTrainerView({
               </div>
             </div>
           )}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
       {taggingSolve && (
         <OllPllTagModal
           solve={taggingSolve}

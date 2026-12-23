@@ -17,6 +17,8 @@ import {
   Gauge,
   ArrowRight,
   Tag,
+  SlidersHorizontal,
+  History,
 } from 'lucide-react';
 import { CubeNet2D } from './CubeNet2D';
 import { OllPllTagModal } from './OllPllTagModal';
@@ -98,6 +100,8 @@ export function TimerView({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [cfopSplitEnabled, setCfopSplitEnabled] = useState(false);
   const [ghostMode, setGhostMode] = useState<'off' | 'ao5' | 'pb'>('ao5');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<'history' | 'chart' | 'cube'>('history');
   const [cubePreviewMode, setCubePreviewMode] = useState<'2d' | '3d'>('2d');
   const [newSessionName, setNewSessionName] = useState('');
   const [addingSession, setAddingSession] = useState(false);
@@ -124,6 +128,7 @@ export function TimerView({
   } = useWcaTimer({
     inspectionEnabled,
     soundEnabled,
+    disabled: Boolean(tagModalSolve) || settingsOpen,
     phaseCount: cfopSplitEnabled ? 4 : 1,
     onFinish: (rawMs, penalty, splits, inspectionUsedMs) => {
       if (splits && splits.length === 4) {
@@ -213,46 +218,6 @@ export function TimerView({
     return { items, bottleneck, total };
   }, [lastSplitsMs]);
 
-  function buildSharePayload(): ShareCardPayload | null {
-    if (!latestSolve) return null;
-    const trendMs = [...solves]
-      .reverse()
-      .map((s) => s.effectiveMs)
-      .filter((x): x is number => x !== null)
-      .slice(-15);
-    return {
-      title: 'WCA 3x3x3 Speedcubing Session',
-      badge: pbBanner ? 'NEW PERSONAL BEST' : 'RUBIKTRAINER SOLVE',
-      headline: formatSolveDisplay(latestSolve.effectiveMs, latestSolve.penalty),
-      subtitle: pbBanner ?? (stats.currentAo5Ms ? `Current Ao5: ${formatMs(stats.currentAo5Ms)}` : undefined),
-      scramble: latestSolve.scramble,
-      playerName,
-      stats: [
-        { label: 'Best Single', value: formatMs(stats.bestSingleMs) },
-        { label: 'Current Ao5', value: formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf) },
-        { label: 'Best Ao5', value: formatMs(stats.bestAo5Ms) },
-        { label: 'Ao12', value: formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf) },
-      ],
-      trendMs,
-    };
-  }
-
-  async function handleShare(action: 'download' | 'copy') {
-    const payload = buildSharePayload();
-    if (!payload) return;
-    if (action === 'copy') {
-      const ok = await copyShareCardToClipboard(payload);
-      if (ok) {
-        setShareStatus('copied');
-        window.setTimeout(() => setShareStatus('idle'), 2000);
-        return;
-      }
-    }
-    await downloadShareCard(payload, `rubiktrainer-${Date.now()}.png`);
-    setShareStatus('downloaded');
-    window.setTimeout(() => setShareStatus('idle'), 2000);
-  }
-
   const timerColor =
     phase === 'HOLDING'
       ? 'text-[#ef4444]'
@@ -295,184 +260,301 @@ export function TimerView({
     setAddingSession(false);
   }
 
+  function buildSharePayload(): ShareCardPayload | null {
+    if (!latestSolve) return null;
+    const trendMs = [...solves]
+      .reverse()
+      .map((s) => s.effectiveMs)
+      .filter((x): x is number => x !== null)
+      .slice(-15);
+    return {
+      title: 'WCA 3x3x3 Speedcubing Session',
+      badge: pbBanner ? 'NEW PERSONAL BEST' : 'RUBIKTRAINER SOLVE',
+      headline: formatSolveDisplay(latestSolve.effectiveMs, latestSolve.penalty),
+      subtitle:
+        pbBanner ?? (stats.currentAo5Ms ? `Current Ao5: ${formatMs(stats.currentAo5Ms)}` : undefined),
+      scramble: latestSolve.scramble,
+      playerName,
+      stats: [
+        { label: 'Best Single', value: formatMs(stats.bestSingleMs) },
+        { label: 'Current Ao5', value: formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf) },
+        { label: 'Best Ao5', value: formatMs(stats.bestAo5Ms) },
+        { label: 'Ao12', value: formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf) },
+      ],
+      trendMs,
+    };
+  }
+
+  async function handleShare(action: 'download' | 'copy') {
+    const payload = buildSharePayload();
+    if (!payload) return;
+    if (action === 'copy') {
+      const ok = await copyShareCardToClipboard(payload);
+      if (ok) {
+        setShareStatus('copied');
+        window.setTimeout(() => setShareStatus('idle'), 2000);
+        return;
+      }
+    }
+    await downloadShareCard(payload, `rubiktrainer-${Date.now()}.png`);
+    setShareStatus('downloaded');
+    window.setTimeout(() => setShareStatus('idle'), 2000);
+  }
+
+  const isLatestSlow =
+    Boolean(
+      stats.meanMs &&
+        latestSolve?.effectiveMs &&
+        latestSolve.effectiveMs > stats.meanMs * 1.12 &&
+        (!latestSolve.ollCaseId || !latestSolve.pllCaseId)
+    );
+
   return (
-    <div className="space-y-3 md:space-y-4">
-      {/* Mobile Compact Top Controls + Scramble (Neo-Brutalist Pocket) */}
+    <div className="space-y-3.5">
+      {/* Clean Top Scramble Bar (Desktop & Mobile unified) */}
       <div
-        className={`md:hidden space-y-2 transition-opacity ${
-          isFocusHidden ? 'opacity-20 pointer-events-none' : 'opacity-100'
+        className={`neo-card px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-opacity duration-200 ${
+          isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className="px-2 py-1 rounded-lg bg-[#3b82f6] text-white border-2 border-zinc-900 text-[11px] font-black shrink-0">
-              3x3x3
-            </span>
-            <select
-              value={activeSessionId}
-              onChange={(e) => onSelectSession(e.target.value)}
-              className="neo-input text-xs py-1 px-2 min-w-0 flex-1 truncate"
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.solveCount})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={() => setInspectionEnabled((v) => !v)}
-              className={`neo-btn px-2 py-1 text-[11px] ${
-                inspectionEnabled ? 'bg-[#22c55e] text-zinc-900' : 'bg-white text-zinc-600'
-              }`}
-              title="Bật/tắt Inspection 15s"
-            >
-              15s
-            </button>
-            <button
-              onClick={() => setSoundEnabled((v) => !v)}
-              className="neo-btn bg-white p-1.5"
-              title="Bật/tắt âm báo"
-            >
-              {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              onClick={() => setShowMobileCube(true)}
-              className="neo-btn bg-white px-2 py-1 text-[11px] flex items-center gap-1"
-              title="Xem mô phỏng 2D Scramble"
-            >
-              <Grid2x2 className="w-3.5 h-3.5" /> 2D
-            </button>
-            <button
-              onClick={onNewScramble}
-              className="neo-btn bg-[#facc15] text-zinc-900 p-1.5"
-              title="Tráo mới"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <div className="p-2.5 rounded-xl bg-[#fef9c3] border-2 border-zinc-900 shadow-[3px_3px_0_#111827] text-center font-mono text-sm font-extrabold leading-snug tracking-wide text-zinc-900 select-all">
-          {scramble}
-        </div>
-      </div>
-
-      {/* Desktop Top Scramble Bar */}
-      <div
-        className={`hidden md:flex neo-card p-3.5 flex-wrap items-center justify-between gap-3 transition-opacity ${
-          isFocusHidden ? 'opacity-20' : 'opacity-100'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="px-2.5 py-1 rounded-lg bg-[#3b82f6] text-white border-2 border-zinc-900 text-xs font-black">
-            3x3x3 WCA
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <span
+            className="px-2 py-0.5 rounded-lg text-[11px] font-black shrink-0"
+            style={{ backgroundColor: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+          >
+            3x3x3
           </span>
-          <p className="font-mono font-extrabold text-sm md:text-lg tracking-wide text-zinc-900 select-all">
+          <p className="font-mono font-bold text-xs sm:text-sm md:text-base tracking-wide text-zinc-900 select-all leading-snug">
             {scramble}
           </p>
         </div>
-        <button
-          onClick={onNewScramble}
-          className="neo-btn bg-[#facc15] text-zinc-900 px-3 py-1.5 text-xs flex items-center gap-1.5"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Tráo mới
-        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowMobileCube(true)}
+            className="lg:hidden neo-btn bg-white px-2 py-1.5 text-xs flex items-center gap-1"
+            title="Xem mô phỏng Scramble"
+          >
+            <Grid2x2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onNewScramble}
+            className="neo-btn bg-white px-2.5 py-1.5 text-xs flex items-center gap-1.5"
+            title="Tráo mới"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Tráo mới</span>
+          </button>
+        </div>
       </div>
 
-      {/* Main Bento Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 md:gap-4">
-        {/* Main Timer Card (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-3 md:gap-4">
+      {/* Main Clean 2-Column Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        {/* LEFT (8 cols): Clean Timer Stage + Compact 4-Stat Strip */}
+        <div className="lg:col-span-8 space-y-3">
           <div
             onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('button')) return;
+              if ((e.target as HTMLElement).closest('button, [data-settings-popover]')) return;
               handlePressDown();
             }}
             onPointerUp={(e) => {
-              if ((e.target as HTMLElement).closest('button')) return;
+              if ((e.target as HTMLElement).closest('button, [data-settings-popover]')) return;
               handlePressUp();
             }}
-            className={`neo-card p-4 sm:p-6 md:p-10 flex flex-col items-center justify-between min-h-[260px] sm:min-h-[300px] md:min-h-[340px] select-none touch-none cursor-pointer relative overflow-hidden ${
+            className={`neo-card p-5 sm:p-7 md:p-9 flex flex-col items-center justify-between min-h-[310px] md:min-h-[380px] select-none touch-none cursor-pointer relative ${
               pbBanner ? 'rt-pb-celebrate ring-2 ring-emerald-400' : ''
             }`}
           >
-            {/* Top Controls inside Timer Card (Desktop only; mobile uses compact bar above) */}
+            {/* Minimal Top Row: Subtle active-mode summary + 1 Settings button */}
             <div
-              className={`hidden md:flex w-full flex-wrap items-center justify-between gap-2 transition-opacity ${
+              className={`w-full flex items-center justify-between gap-2 transition-opacity ${
                 isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  onClick={() => setInspectionEnabled((v) => !v)}
-                  className={`neo-btn px-2.5 py-1 text-xs flex items-center gap-1 ${
-                    inspectionEnabled ? 'bg-[#22c55e] text-zinc-900' : 'bg-white text-zinc-700'
-                  }`}
-                >
-                  <TimerIcon className="w-3.5 h-3.5" />
-                  15s: {inspectionEnabled ? 'BẬT' : 'TẮT'}
-                </button>
-                <button
-                  onClick={() => setCfopSplitEnabled((v) => !v)}
-                  className={`neo-btn px-2.5 py-1 text-xs flex items-center gap-1 ${
-                    cfopSplitEnabled ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
-                  }`}
-                  title="Tách thời gian 4 pha Cross → F2L → OLL → PLL"
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  CFOP 4 Pha: {cfopSplitEnabled ? 'BẬT' : 'TẮT'}
-                </button>
-                <button
-                  onClick={() =>
-                    setGhostMode((m) => (m === 'ao5' ? 'pb' : m === 'pb' ? 'off' : 'ao5'))
-                  }
-                  className={`neo-btn px-2.5 py-1 text-xs flex items-center gap-1 ${
-                    ghostMode !== 'off' ? 'bg-sky-500/15 text-sky-700' : 'bg-white text-zinc-600'
-                  }`}
-                  title="Thanh Ghost đua với Ao5 hoặc PB"
-                >
-                  <Gauge className="w-3.5 h-3.5" />
-                  Ghost: {ghostMode === 'off' ? 'TẮT' : ghostMode.toUpperCase()}
-                </button>
-                <button
-                  onClick={() => setSoundEnabled((v) => !v)}
-                  className="neo-btn bg-white px-2.5 py-1 text-xs flex items-center gap-1"
-                  title="Bật/tắt âm báo 8s & 12s"
-                >
-                  {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-              {isGuest && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#fef08a] border-2 border-zinc-900 text-xs font-bold">
-                  Chế độ Khách
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-zinc-500">
+                <span className="px-2 py-0.5 rounded-full bg-zinc-500/10">
+                  15s: {inspectionEnabled ? 'Bật' : 'Tắt'}
                 </span>
-              )}
+                {cfopSplitEnabled && (
+                  <span
+                    className="px-2 py-0.5 rounded-full font-bold"
+                    style={{ backgroundColor: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+                  >
+                    CFOP 4 Pha
+                  </span>
+                )}
+                {ghostMode !== 'off' && (
+                  <span className="px-2 py-0.5 rounded-full bg-zinc-500/10">
+                    Đua mốc: {ghostMode.toUpperCase()}
+                  </span>
+                )}
+                {isGuest && (
+                  <span className="px-2 py-0.5 rounded-full bg-zinc-500/10">Chế độ Khách</span>
+                )}
+              </div>
+
+              <div className="relative" data-settings-popover>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen((v) => !v)}
+                  className={`neo-btn px-2.5 py-1.5 text-xs flex items-center gap-1.5 ${
+                    settingsOpen ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
+                  }`}
+                  title="Cài đặt đồng hồ"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Cài đặt</span>
+                </button>
+
+                {settingsOpen && (
+                  <div
+                    className="neo-card absolute right-0 top-10 z-30 w-72 p-4 space-y-3 text-left cursor-default shadow-xl"
+                    style={{ backgroundColor: 'var(--rt-surface-strong)' }}
+                  >
+                    <div className="flex items-center justify-between pb-1 border-b border-zinc-200/70">
+                      <span className="text-xs font-black">Cài đặt Timer</span>
+                      <button
+                        type="button"
+                        onClick={() => setSettingsOpen(false)}
+                        className="p-1 rounded-lg hover:bg-zinc-200/60 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Switch: Inspection 15s */}
+                    <div className="flex items-center justify-between gap-3 py-0.5">
+                      <span className="flex items-center gap-2 text-xs font-bold">
+                        <TimerIcon className="w-3.5 h-3.5 text-zinc-500" /> Inspection 15s
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={inspectionEnabled}
+                        onClick={() => setInspectionEnabled((v) => !v)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          inspectionEnabled ? 'bg-indigo-600' : 'bg-zinc-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                            inspectionEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Switch: CFOP 4 Pha */}
+                    <div className="flex items-center justify-between gap-3 py-0.5">
+                      <span className="flex items-center gap-2 text-xs font-bold">
+                        <Layers className="w-3.5 h-3.5 text-zinc-500" /> Tách CFOP 4 Pha
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={cfopSplitEnabled}
+                        onClick={() => setCfopSplitEnabled((v) => !v)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          cfopSplitEnabled ? 'bg-indigo-600' : 'bg-zinc-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                            cfopSplitEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Switch: Sound */}
+                    <div className="flex items-center justify-between gap-3 py-0.5">
+                      <span className="flex items-center gap-2 text-xs font-bold">
+                        {soundEnabled ? (
+                          <Volume2 className="w-3.5 h-3.5 text-zinc-500" />
+                        ) : (
+                          <VolumeX className="w-3.5 h-3.5 text-zinc-500" />
+                        )}
+                        Âm báo (8s / 12s / PB)
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={soundEnabled}
+                        onClick={() => setSoundEnabled((v) => !v)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          soundEnabled ? 'bg-indigo-600' : 'bg-zinc-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                            soundEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Segmented Pill: Pace / Target Bar */}
+                    <div className="pt-1.5 border-t border-zinc-200/70 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-xs font-bold">
+                          <Gauge className="w-3.5 h-3.5 text-zinc-500" /> Đua mốc (Pace)
+                        </span>
+                        <div className="inline-flex p-0.5 rounded-lg bg-zinc-500/10 gap-0.5">
+                          {(
+                            [
+                              { id: 'off', label: 'Tắt' },
+                              { id: 'ao5', label: 'Ao5' },
+                              { id: 'pb', label: 'PB' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setGhostMode(opt.id)}
+                              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                                ghostMode === opt.id
+                                  ? 'bg-indigo-600 text-white shadow-xs'
+                                  : 'text-zinc-600 hover:bg-white/60'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-zinc-500 leading-snug">
+                        Thanh tiến độ chạy theo mốc Ao5 hoặc PB Single để biết lượt này đang sub hay quá mốc.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {pbBanner && !isFocusHidden && (
-              <div className="mt-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 text-xs font-black flex items-center gap-1.5 animate-bounce">
+              <div className="mt-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 text-xs font-black flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" /> {pbBanner}
               </div>
             )}
 
-            {/* Big Tabular Display */}
-            <div className="py-5 md:py-7 text-center flex-1 flex flex-col items-center justify-center w-full">
+            {/* Big Centered Readout */}
+            <div className="py-6 md:py-10 text-center flex-1 flex flex-col items-center justify-center w-full">
               {cfopSplitEnabled && phase === 'RUNNING' && (
-                <div className="mb-2 flex items-center gap-1.5">
+                <div className="mb-3 flex items-center gap-1.5">
                   {CFOP_PHASE_META.map((p, idx) => {
                     const active = splitMarksMs.length === idx;
                     const done = splitMarksMs.length > idx;
                     return (
                       <span
                         key={p.key}
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-black transition-all ${
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-black transition-all ${
                           active
                             ? 'bg-indigo-600 text-white scale-105'
                             : done
                               ? 'bg-emerald-500/20 text-emerald-700'
-                              : 'bg-zinc-200/70 text-zinc-500'
+                              : 'bg-zinc-500/10 text-zinc-500'
                         }`}
                       >
                         {p.label}
@@ -488,10 +570,9 @@ export function TimerView({
                 {mainDisplay}
               </div>
 
-              {/* Ghost Race Bar */}
               {phase === 'RUNNING' && ghostTargetMs && ghostTargetMs > 0 && (
-                <div className="w-full max-w-sm mt-4 space-y-1">
-                  <div className="h-1.5 w-full rounded-full bg-zinc-200/80 overflow-hidden">
+                <div className="w-full max-w-sm mt-5 space-y-1">
+                  <div className="h-1.5 w-full rounded-full bg-zinc-500/15 overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-75"
                       style={{
@@ -501,111 +582,159 @@ export function TimerView({
                     />
                   </div>
                   <div className="flex justify-between text-[10px] font-mono font-bold text-zinc-500">
-                    <span>Ghost {ghostMode.toUpperCase()}: {formatMs(ghostTargetMs)}</span>
+                    <span>Mốc {ghostMode.toUpperCase()}: {formatMs(ghostTargetMs)}</span>
                     <span style={{ color: ghostBarColor }}>
-                      {ghostRatio <= 1 ? 'Đang vượt tiến độ' : `+${formatMs(elapsedMs - ghostTargetMs)}`}
+                      {ghostRatio <= 1 ? `Đang sub-${ghostMode.toUpperCase()}` : `+${formatMs(elapsedMs - ghostTargetMs)}`}
                     </span>
                   </div>
                 </div>
               )}
 
-              <p className="text-[11px] md:text-sm font-bold text-zinc-600 mt-3 md:mt-4 px-2">
+              <p className="text-xs font-semibold text-zinc-500 mt-4">
                 {phase === 'IDLE' &&
                   (inspectionEnabled
                     ? 'Chạm / Space bắt đầu 15s Inspection • Giữ 0.3s để sẵn sàng'
-                    : 'Giữ Chạm / Space 0.3s (Đỏ → Xanh), thả ra để chạy')}
+                    : 'Giữ Space / Chạm 0.3s (Đỏ → Xanh), thả ra để chạy')}
                 {phase === 'INSPECTING' && 'Đang quan sát! Giữ 0.3s để bắt đầu giải'}
                 {phase === 'HOLDING' && 'Tiếp tục giữ...'}
                 {phase === 'READY' && 'SẴN SÀNG! Thả tay để bắt đầu'}
                 {phase === 'RUNNING' &&
                   (cfopSplitEnabled && splitMarksMs.length < 3
-                    ? `Chạm / Space để chốt pha ${CFOP_PHASE_META[splitMarksMs.length].label} (${splitMarksMs.length + 1}/4)`
+                    ? `Chạm / Space chốt pha ${CFOP_PHASE_META[splitMarksMs.length].label} (${splitMarksMs.length + 1}/4)`
                     : 'Đang giải — Chạm bất kỳ để dừng')}
               </p>
             </div>
 
-            {/* Quick Penalty Bar for Latest Solve */}
+            {/* Clean Unified Bottom Action Strip */}
             <div
-              className={`flex flex-wrap items-center justify-center gap-2 transition-opacity ${
+              className={`flex flex-wrap items-center justify-center gap-1.5 transition-opacity ${
                 isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
               {latestSolve ? (
                 <>
-                  <button
-                    onClick={() => onUpdatePenalty(latestSolve.id, 'OK')}
-                    className={`neo-btn px-3.5 py-1.5 md:px-3 md:py-1 text-xs ${
-                      latestSolve.penalty === 'OK' ? 'bg-[#22c55e] text-zinc-900' : 'bg-white'
-                    }`}
-                  >
-                    OK
-                  </button>
-                  <button
-                    onClick={() => onUpdatePenalty(latestSolve.id, 'PLUS2')}
-                    className={`neo-btn px-3.5 py-1.5 md:px-3 md:py-1 text-xs ${
-                      latestSolve.penalty === 'PLUS2' ? 'bg-[#f97316] text-white' : 'bg-white'
-                    }`}
-                  >
-                    +2
-                  </button>
-                  <button
-                    onClick={() => onUpdatePenalty(latestSolve.id, 'DNF')}
-                    className={`neo-btn px-3.5 py-1.5 md:px-3 md:py-1 text-xs ${
-                      latestSolve.penalty === 'DNF' ? 'bg-[#ef4444] text-white' : 'bg-white'
-                    }`}
-                  >
-                    DNF
-                  </button>
-                  <button
-                    onClick={() => onDeleteSolve(latestSolve.id)}
-                    className="neo-btn bg-[#fee2e2] md:bg-white text-[#ef4444] px-3 py-1.5 md:py-1 text-xs flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Xóa
-                  </button>
-                  <button
-                    onClick={() => void handleShare('copy')}
-                    className="neo-btn bg-white px-3 py-1.5 md:py-1 text-xs flex items-center gap-1"
-                    title="Copy ảnh thẻ thành tích (PNG) vào clipboard"
-                  >
-                    {shareStatus !== 'idle' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        {shareStatus === 'copied' ? 'Đã copy ảnh' : 'Đã tải PNG'}
-                      </>
-                    ) : (
-                      <>
-                        <Share2 className="w-3.5 h-3.5 text-indigo-600" /> Share Card
-                      </>
-                    )}
-                  </button>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-500/8">
+                    {(['OK', 'PLUS2', 'DNF'] as SolvePenalty[]).map((p) => {
+                      const active = latestSolve.penalty === p;
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => onUpdatePenalty(latestSolve.id, p)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            active ? 'shadow-xs' : 'text-zinc-600 hover:bg-white/70'
+                          }`}
+                          style={
+                            active
+                              ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                              : undefined
+                          }
+                        >
+                          {p === 'PLUS2' ? '+2' : p}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   {onTagSolveCombo && (
                     <button
+                      type="button"
                       onClick={() => setTagModalSolve(latestSolve)}
-                      className={`neo-btn px-3 py-1.5 md:py-1 text-xs flex items-center gap-1 ${
+                      className={`neo-btn px-2.5 py-1.5 text-xs flex items-center gap-1 ${
                         latestSolve.ollCaseId && latestSolve.pllCaseId
                           ? 'bg-indigo-600 text-white'
-                          : stats.meanMs &&
-                              latestSolve.effectiveMs &&
-                              latestSolve.effectiveMs > stats.meanMs * 1.12
-                            ? 'bg-amber-400 text-zinc-900'
-                            : 'bg-white'
+                          : isLatestSlow
+                            ? 'bg-amber-400/90 text-zinc-900'
+                            : 'bg-white text-zinc-700'
                       }`}
-                      title="Gắn cặp OLL + PLL của lượt này để đưa vào bảng phân tích điểm yếu"
                     >
                       <Tag className="w-3.5 h-3.5" />
                       {latestSolve.ollCaseId && latestSolve.pllCaseId
                         ? `${OLL_BY_ID[latestSolve.ollCaseId]?.item.label ?? 'OLL'} + ${PLL_BY_ID[latestSolve.pllCaseId]?.item.label ?? 'PLL'}`
-                        : 'Tag OLL/PLL'}
+                        : isLatestSlow
+                          ? 'Gắn OLL/PLL (chậm)'
+                          : 'OLL/PLL'}
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleShare('copy')}
+                    className="neo-btn bg-white text-zinc-700 px-2.5 py-1.5 text-xs flex items-center gap-1"
+                    title="Xuất thẻ thành tích PNG"
+                  >
+                    {shareStatus !== 'idle' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        {shareStatus === 'copied' ? 'Đã copy' : 'Đã tải'}
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="w-3.5 h-3.5" /> Share
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onDeleteSolve(latestSolve.id)}
+                    className="neo-btn bg-white text-red-600 p-1.5"
+                    title="Xóa lượt vừa giải"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </>
               ) : (
-                <span className="text-xs font-bold text-zinc-500">Chưa có lượt giải nào trong session này</span>
+                <span className="text-xs font-semibold text-zinc-500">
+                  Bấm Space để bắt đầu lượt giải đầu tiên
+                </span>
               )}
             </div>
           </div>
 
-          {/* CFOP 4-Phase Diagnosis Card */}
+          {/* Compact 4-Stat Strip (Always visible, zero clutter) */}
+          <div
+            className={`grid grid-cols-4 gap-2.5 transition-opacity duration-200 ${
+              isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
+            }`}
+          >
+            <div className="neo-card-sm p-3 text-center">
+              <div className="text-[11px] font-bold text-zinc-500">Ao5</div>
+              <div className="font-mono text-lg sm:text-xl font-black tab-nums mt-0.5">
+                {formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf)}
+              </div>
+              <div className="text-[10px] text-zinc-500 hidden sm:block">
+                Best {formatMs(stats.bestAo5Ms)}
+              </div>
+            </div>
+            <div className="neo-card-sm p-3 text-center">
+              <div className="text-[11px] font-bold text-zinc-500">Ao12</div>
+              <div className="font-mono text-lg sm:text-xl font-black tab-nums mt-0.5">
+                {formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf)}
+              </div>
+              <div className="text-[10px] text-zinc-500 hidden sm:block">
+                Best {formatMs(stats.bestAo12Ms)}
+              </div>
+            </div>
+            <div className="neo-card-sm p-3 text-center">
+              <div className="text-[11px] font-bold text-zinc-500">Best</div>
+              <div className="font-mono text-lg sm:text-xl font-black text-emerald-600 tab-nums mt-0.5">
+                {formatMs(stats.bestSingleMs)}
+              </div>
+              <div className="text-[10px] text-zinc-500 hidden sm:block">PB Single</div>
+            </div>
+            <div className="neo-card-sm p-3 text-center">
+              <div className="text-[11px] font-bold text-zinc-500">Mean</div>
+              <div className="font-mono text-lg sm:text-xl font-black tab-nums mt-0.5">
+                {formatMs(stats.meanMs)}
+              </div>
+              <div className="text-[10px] text-zinc-500 hidden sm:block">
+                {stats.totalSolves} lượt
+              </div>
+            </div>
+          </div>
+
+          {/* CFOP 4-Phase Diagnosis (Only shown when CFOP split mode recorded a solve) */}
           {cfopDiagnosis && !isFocusHidden && (
             <div className="neo-card p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -615,6 +744,7 @@ export function TimerView({
                 </div>
                 {cfopDiagnosis.bottleneck && onOpenHandbookCategory && (
                   <button
+                    type="button"
                     onClick={() => onOpenHandbookCategory(cfopDiagnosis.bottleneck.handbookCat!)}
                     className="neo-btn px-2.5 py-1 text-[11px] flex items-center gap-1"
                     style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
@@ -623,8 +753,7 @@ export function TimerView({
                   </button>
                 )}
               </div>
-
-              <div className="h-3 w-full rounded-full overflow-hidden flex bg-zinc-200/70">
+              <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-zinc-500/15">
                 {cfopDiagnosis.items.map((item) => (
                   <div
                     key={item.key}
@@ -633,7 +762,6 @@ export function TimerView({
                   />
                 ))}
               </div>
-
               <div className="grid grid-cols-4 gap-2 text-center">
                 {cfopDiagnosis.items.map((item) => (
                   <div key={item.key} className="neo-card-sm p-1.5">
@@ -642,275 +770,241 @@ export function TimerView({
                     </div>
                     <div className="font-mono text-xs font-black tab-nums">{formatMs(item.ms)}</div>
                     <div className="text-[10px] text-zinc-500">
-                      {item.pct}% (mục tiêu {item.targetPct}%)
+                      {item.pct}% / {item.targetPct}%
                     </div>
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+        </div>
 
-              {cfopDiagnosis.bottleneck && (
-                <p className="text-[11px] font-semibold text-zinc-600">
-                  Điểm nghẽn lớn nhất: <span className="font-black">{cfopDiagnosis.bottleneck.label}</span> chiếm{' '}
-                  <span className="font-mono font-black">{cfopDiagnosis.bottleneck.pct}%</span> tổng thời gian (mục tiêu ~{cfopDiagnosis.bottleneck.targetPct}%).
-                </p>
+        {/* RIGHT (4 cols): Single Unified Tabbed Panel [Lịch sử | Biểu đồ | 2D/3D] */}
+        <div
+          className={`lg:col-span-4 neo-card p-3.5 flex flex-col min-h-[430px] max-h-[520px] transition-opacity duration-200 ${
+            isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          {/* Panel Tab Switcher */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-zinc-500/8 mb-3">
+            {(
+              [
+                { id: 'history', label: 'Lịch sử', icon: History },
+                { id: 'chart', label: 'Biểu đồ', icon: TrendingUp },
+                { id: 'cube', label: '2D / 3D', icon: Box },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              const active = rightTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setRightTab(t.id)}
+                  className={`py-1.5 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                    active ? 'shadow-xs' : 'text-zinc-600 hover:bg-white/60'
+                  }`}
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+                      : undefined
+                  }
+                >
+                  <Icon className="w-3.5 h-3.5" /> {t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {rightTab === 'history' && (
+            <div className="flex flex-col flex-1 min-h-0">
+              <div className="flex items-center justify-between gap-1.5 mb-2.5">
+                <select
+                  value={activeSessionId}
+                  onChange={(e) => onSelectSession(e.target.value)}
+                  className="neo-input text-xs py-1.5 flex-1 min-w-0"
+                >
+                  {sessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.solveCount})
+                    </option>
+                  ))}
+                </select>
+                {!isGuest && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAddingSession((v) => !v)}
+                      className="neo-btn bg-white p-1.5"
+                      title="Tạo session mới"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                    {sessions.length > 1 &&
+                      !sessions.find((s) => s.id === activeSessionId)?.isDefault && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSession(activeSessionId)}
+                          className="neo-btn bg-white text-red-600 p-1.5"
+                          title="Xóa session hiện tại"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                  </>
+                )}
+              </div>
+
+              {addingSession && (
+                <form onSubmit={handleAddSession} className="flex gap-1.5 mb-2.5">
+                  <input
+                    value={newSessionName}
+                    onChange={(e) => setNewSessionName(e.target.value)}
+                    placeholder="Tên session mới..."
+                    className="neo-input text-xs py-1 flex-1"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className="neo-btn px-2.5 py-1 text-xs"
+                    style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+                  >
+                    Lưu
+                  </button>
+                </form>
+              )}
+
+              <div className="grid grid-cols-12 text-[11px] font-bold text-zinc-500 px-2 pb-1.5 border-b border-zinc-200">
+                <span className="col-span-2">#</span>
+                <span className="col-span-4">Time</span>
+                <span className="col-span-3">Ao5</span>
+                <span className="col-span-3 text-right">Ao12</span>
+              </div>
+
+              <div className="overflow-y-auto divide-y divide-zinc-200/60 flex-1 mt-1">
+                {solves.length === 0 ? (
+                  <div className="py-12 text-center text-xs font-semibold text-zinc-500">
+                    Chưa có lượt giải nào.
+                  </div>
+                ) : (
+                  solves.map((s, i) => {
+                    const num = solves.length - i;
+                    const isBest = stats.bestSingleMs !== null && s.effectiveMs === stats.bestSingleMs;
+                    return (
+                      <div
+                        key={s.id}
+                        className="grid grid-cols-12 items-center px-2 py-1.5 text-xs font-mono hover:bg-zinc-500/8 rounded-lg group"
+                      >
+                        <span className="col-span-2 text-zinc-500">#{num}</span>
+                        <span
+                          className={`col-span-4 font-bold tab-nums ${
+                            s.penalty === 'DNF'
+                              ? 'text-red-500'
+                              : isBest
+                                ? 'text-emerald-600'
+                                : 'text-zinc-900'
+                          }`}
+                        >
+                          {formatSolveDisplay(s.effectiveMs, s.penalty)}
+                        </span>
+                        <span className="col-span-3 tab-nums text-zinc-600">
+                          {formatAverageDisplay(s.ao5Ms, s.ao5Dnf)}
+                        </span>
+                        <div className="col-span-3 flex items-center justify-end gap-1">
+                          <span className="tab-nums text-zinc-500 group-hover:hidden">
+                            {formatAverageDisplay(s.ao12Ms, s.ao12Dnf)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSolve(s.id)}
+                            className="hidden group-hover:inline-flex text-red-500 cursor-pointer"
+                            title="Xóa lượt này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {rightTab === 'chart' && (
+            <div className="flex-1 flex flex-col justify-center">
+              {chartData.length >= 2 ? (
+                <Suspense
+                  fallback={
+                    <div className="h-44 flex items-center justify-center text-xs font-bold text-zinc-500">
+                      Đang tải biểu đồ...
+                    </div>
+                  }
+                >
+                  <SolveTrendChart data={chartData} />
+                </Suspense>
+              ) : (
+                <div className="py-16 text-center text-xs font-semibold text-zinc-500">
+                  Giải ít nhất 2 lượt để hiển thị biểu đồ tiến bộ (30 lượt gần nhất)
+                </div>
               )}
             </div>
           )}
 
-          {/* Mobile 3-Pill Stats Strip (Visible immediately below timer without scrolling) */}
-          <div
-            className={`grid lg:hidden grid-cols-3 gap-2 text-center transition-opacity ${
-              isFocusHidden ? 'opacity-20' : 'opacity-100'
-            }`}
-          >
-            <div className="neo-card-sm p-2">
-              <div className="text-[10px] font-bold text-zinc-500">Ao5</div>
-              <div className="font-mono text-base font-black text-[#ef4444] tab-nums">
-                {formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf)}
-              </div>
-            </div>
-            <div className="neo-card-sm p-2">
-              <div className="text-[10px] font-bold text-zinc-500">Ao12</div>
-              <div className="font-mono text-base font-black text-[#2563eb] tab-nums">
-                {formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf)}
-              </div>
-            </div>
-            <div className="neo-card-sm p-2">
-              <div className="text-[10px] font-bold text-zinc-500">Best</div>
-              <div className="font-mono text-base font-black text-[#16a34a] tab-nums">
-                {formatMs(stats.bestSingleMs)}
-              </div>
-            </div>
-          </div>
-
-          {/* Progress Chart Card */}
-          <div
-            className={`neo-card p-4 transition-opacity ${
-              isFocusHidden ? 'opacity-20' : 'opacity-100'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-[#ef4444]" />
-                <h3 className="text-sm font-black">Biểu đồ tiến bộ (30 lượt gần nhất)</h3>
-              </div>
-              <div className="flex items-center gap-3 text-xs font-bold">
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#3b82f6] border border-zinc-900 inline-block" /> Single
+          {rightTab === 'cube' && (
+            <div className="flex-1 flex flex-col items-center justify-between gap-3">
+              <div className="w-full flex items-center justify-between">
+                <span className="text-xs font-bold text-zinc-500">
+                  {cubePreviewMode === '2d' ? 'Trắng trên • Xanh lá trước' : 'Tua từng bước Scramble'}
                 </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#ef4444] border border-zinc-900 inline-block" /> Ao5
-                </span>
-              </div>
-            </div>
-            {chartData.length >= 2 ? (
-              <Suspense
-                fallback={
-                  <div className="h-44 flex items-center justify-center text-xs font-bold text-zinc-500">
-                    Đang tải biểu đồ...
-                  </div>
-                }
-              >
-                <SolveTrendChart data={chartData} />
-              </Suspense>
-            ) : (
-              <div className="h-28 flex items-center justify-center text-xs font-bold text-zinc-500 bg-[#fef9c3] rounded-xl border-2 border-dashed border-zinc-900">
-                Giải ít nhất 2 lượt để hiển thị biểu đồ tiến bộ
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Bento Column: Stats + 2D Cube + Session & History (4 cols) */}
-        <div
-          className={`lg:col-span-4 flex flex-col gap-4 transition-opacity ${
-            isFocusHidden ? 'opacity-20' : 'opacity-100'
-          }`}
-        >
-          {/* Stats Grid (Desktop right column; mobile already shows 3-pill strip above) */}
-          <div className="hidden lg:grid neo-card-yellow p-3.5 grid-cols-2 gap-2.5">
-            <div className="neo-card-sm p-2.5">
-              <div className="text-xs font-bold text-zinc-600">Ao5 Hiện tại</div>
-              <div className="text-xl font-mono font-black text-[#ef4444] tab-nums">
-                {formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf)}
-              </div>
-              <div className="text-[11px] font-bold text-zinc-500">Best: {formatMs(stats.bestAo5Ms)}</div>
-            </div>
-            <div className="neo-card-sm p-2.5">
-              <div className="text-xs font-bold text-zinc-600">Ao12 Hiện tại</div>
-              <div className="text-xl font-mono font-black text-[#2563eb] tab-nums">
-                {formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf)}
-              </div>
-              <div className="text-[11px] font-bold text-zinc-500">Best: {formatMs(stats.bestAo12Ms)}</div>
-            </div>
-            <div className="neo-card-sm p-2.5">
-              <div className="text-xs font-bold text-zinc-600">Best Single</div>
-              <div className="text-lg font-mono font-black text-[#16a34a] tab-nums">
-                {formatMs(stats.bestSingleMs)}
-              </div>
-            </div>
-            <div className="neo-card-sm p-2.5">
-              <div className="text-xs font-bold text-zinc-600">Mean ({stats.totalSolves})</div>
-              <div className="text-lg font-mono font-black text-zinc-900 tab-nums">
-                {formatMs(stats.meanMs)}
-              </div>
-            </div>
-          </div>
-
-          {/* 2D / 3D Step-by-Step Scramble Preview Card */}
-          <div className="hidden lg:flex neo-card p-3.5 flex-col items-center">
-            <div className="w-full flex items-center justify-between mb-2">
-              <span className="text-xs font-black uppercase tracking-wide">
-                {cubePreviewMode === '2d' ? 'Mô phỏng 2D Scramble' : 'Tua bước 3D Scramble'}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setCubePreviewMode('2d')}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-black cursor-pointer ${
-                    cubePreviewMode === '2d' ? 'bg-indigo-600 text-white' : 'bg-zinc-200/70 text-zinc-600'
-                  }`}
-                >
-                  2D
-                </button>
-                <button
-                  onClick={() => setCubePreviewMode('3d')}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-black flex items-center gap-0.5 cursor-pointer ${
-                    cubePreviewMode === '3d' ? 'bg-indigo-600 text-white' : 'bg-zinc-200/70 text-zinc-600'
-                  }`}
-                >
-                  <Box className="w-3 h-3" /> 3D
-                </button>
-              </div>
-            </div>
-            {cubePreviewMode === '2d' ? (
-              <CubeNet2D scramble={scramble} stickerSize={15} />
-            ) : (
-              <div className="w-full">
-                <Suspense
-                  fallback={
-                    <div className="h-[248px] flex items-center justify-center text-xs font-bold text-zinc-500">
-                      Đang tải khối 3D...
-                    </div>
-                  }
-                >
-                  <Cube3DPreview algorithm={scramble} category="pll" mode="scramble" />
-                </Suspense>
-              </div>
-            )}
-          </div>
-
-          {/* Session Selector & Solve History */}
-          <div className="neo-card p-3.5 flex flex-col flex-1 max-h-[340px]">
-            <div className="flex items-center justify-between gap-2 mb-2.5">
-              <select
-                value={activeSessionId}
-                onChange={(e) => onSelectSession(e.target.value)}
-                className="neo-input text-xs py-1.5 flex-1"
-              >
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.solveCount})
-                  </option>
-                ))}
-              </select>
-              {!isGuest && (
-                <>
+                <div className="inline-flex gap-1 p-0.5 rounded-lg bg-zinc-500/10">
                   <button
-                    onClick={() => setAddingSession((v) => !v)}
-                    className="neo-btn bg-[#22c55e] p-1.5"
-                    title="Tạo session mới"
+                    type="button"
+                    onClick={() => setCubePreviewMode('2d')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
+                      cubePreviewMode === '2d' ? 'bg-indigo-600 text-white' : 'text-zinc-600'
+                    }`}
                   >
-                    <Plus className="w-4 h-4" />
+                    2D
                   </button>
-                  {sessions.length > 1 && !sessions.find((s) => s.id === activeSessionId)?.isDefault && (
-                    <button
-                      onClick={() => onDeleteSession(activeSessionId)}
-                      className="neo-btn bg-white text-[#ef4444] p-1.5"
-                      title="Xóa session hiện tại"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-
-            {addingSession && (
-              <form onSubmit={handleAddSession} className="flex gap-1.5 mb-2.5">
-                <input
-                  value={newSessionName}
-                  onChange={(e) => setNewSessionName(e.target.value)}
-                  placeholder="Tên session mới..."
-                  className="neo-input text-xs py-1 flex-1"
-                  autoFocus
-                />
-                <button type="submit" className="neo-btn bg-[#3b82f6] text-white px-2.5 py-1 text-xs">
-                  Lưu
-                </button>
-              </form>
-            )}
-
-            <div className="grid grid-cols-12 text-[11px] font-black text-zinc-500 px-2 pb-1 border-b-2 border-zinc-900">
-              <span className="col-span-2">#</span>
-              <span className="col-span-4">Time</span>
-              <span className="col-span-3">Ao5</span>
-              <span className="col-span-3 text-right">Ao12</span>
-            </div>
-
-            <div className="overflow-y-auto divide-y divide-zinc-200 flex-1 mt-1">
-              {solves.length === 0 ? (
-                <div className="py-8 text-center text-xs font-bold text-zinc-500">
-                  Bấm Space để bắt đầu lượt giải đầu tiên!
+                  <button
+                    type="button"
+                    onClick={() => setCubePreviewMode('3d')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
+                      cubePreviewMode === '3d' ? 'bg-indigo-600 text-white' : 'text-zinc-600'
+                    }`}
+                  >
+                    3D
+                  </button>
                 </div>
-              ) : (
-                solves.map((s, i) => {
-                  const num = solves.length - i;
-                  const isBest = stats.bestSingleMs !== null && s.effectiveMs === stats.bestSingleMs;
-                  return (
-                    <div
-                      key={s.id}
-                      className="grid grid-cols-12 items-center px-2 py-1.5 text-xs font-mono hover:bg-[#fef9c3] group"
+              </div>
+
+              <div className="w-full flex-1 flex items-center justify-center">
+                {cubePreviewMode === '2d' ? (
+                  <CubeNet2D scramble={scramble} stickerSize={16} />
+                ) : (
+                  <div className="w-full">
+                    <Suspense
+                      fallback={
+                        <div className="h-[248px] flex items-center justify-center text-xs font-bold text-zinc-500">
+                          Đang tải khối 3D...
+                        </div>
+                      }
                     >
-                      <span className="col-span-2 font-bold text-zinc-500">#{num}</span>
-                      <span
-                        className={`col-span-4 font-black tab-nums ${
-                          s.penalty === 'DNF'
-                            ? 'text-[#ef4444]'
-                            : isBest
-                              ? 'text-[#16a34a]'
-                              : 'text-zinc-900'
-                        }`}
-                      >
-                        {formatSolveDisplay(s.effectiveMs, s.penalty)}
-                      </span>
-                      <span className="col-span-3 tab-nums text-zinc-700">
-                        {formatAverageDisplay(s.ao5Ms, s.ao5Dnf)}
-                      </span>
-                      <div className="col-span-3 flex items-center justify-end gap-1">
-                        <span className="tab-nums text-zinc-500 group-hover:hidden">
-                          {formatAverageDisplay(s.ao12Ms, s.ao12Dnf)}
-                        </span>
-                        <button
-                          onClick={() => onDeleteSolve(s.id)}
-                          className="hidden group-hover:inline-flex text-[#ef4444] hover:scale-110"
-                          title="Xóa lượt này"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+                      <Cube3DPreview algorithm={scramble} category="pll" mode="scramble" />
+                    </Suspense>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Mobile 2D Cube Popup */}
+      {/* Mobile Cube Popup */}
       {showMobileCube && (
         <div
-          className="fixed inset-0 z-50 md:hidden flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 lg:hidden flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
           onClick={() => setShowMobileCube(false)}
         >
           <div
@@ -918,27 +1012,25 @@ export function TimerView({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase">Mô phỏng 2D Scramble</span>
+              <span className="text-xs font-black uppercase">Mô phỏng Scramble</span>
               <button
+                type="button"
                 onClick={() => setShowMobileCube(false)}
                 className="neo-btn bg-white p-1"
-                aria-label="Đóng"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-2 rounded-lg bg-[#fef9c3] border-2 border-zinc-900 font-mono text-xs font-bold text-center">
+            <div className="p-2 rounded-lg bg-zinc-500/8 font-mono text-xs font-bold text-center">
               {scramble}
             </div>
             <div className="flex justify-center py-1">
               <CubeNet2D scramble={scramble} stickerSize={16} />
             </div>
-            <p className="text-[11px] font-bold text-zinc-500 text-center">
-              Trắng trên • Xanh lá trước
-            </p>
           </div>
         </div>
       )}
+
       {tagModalSolve && onTagSolveCombo && (
         <OllPllTagModal
           solve={tagModalSolve}

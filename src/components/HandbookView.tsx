@@ -440,17 +440,6 @@ export function HandbookView({
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => {
-                setComboTrainerOpen(true);
-                onNavigateRoute?.('/cfop/combo');
-              }}
-              className="neo-btn bg-orange-500 text-white px-3 py-1.5 text-xs flex items-center gap-1.5"
-              title="Luyện và phân tích Top cặp combo OLL + PLL chậm nhất"
-            >
-              <Sparkles className="w-4 h-4" /> Combo OLL + PLL
-            </button>
-            <button
-              type="button"
               onClick={() => handleOpenPractice(undefined, true)}
               className="neo-btn px-3 py-1.5 text-xs flex items-center gap-1.5"
               style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
@@ -461,9 +450,9 @@ export function HandbookView({
             <button
               type="button"
               onClick={() => handleOpenPractice()}
-              className="neo-btn bg-[#ef4444] text-white px-3 py-1.5 text-xs flex items-center gap-1.5"
+              className="neo-btn bg-white text-zinc-800 px-3 py-1.5 text-xs flex items-center gap-1.5"
             >
-              <Dumbbell className="w-4 h-4" /> Luyện tập công thức
+              <Dumbbell className="w-4 h-4" /> Luyện tất cả
             </button>
             <div className="px-2.5 py-1 rounded-xl bg-[#fef08a] border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 tab-nums">
               <Sparkles className="w-3.5 h-3.5" />
