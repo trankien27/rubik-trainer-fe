@@ -13,8 +13,8 @@ import {
   Calendar,
   Menu,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Pin,
+  PinOff,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import { generateScramble3x3 } from './lib/cubeEngine';
@@ -55,7 +55,7 @@ import {
 
 const GUEST_SOLVES_KEY = 'rubik_trainer_guest_solves';
 const ROLE_MODE_KEY = 'rubik_trainer_role_mode';
-const SIDEBAR_COLLAPSED_KEY = 'rubik_trainer_sidebar_collapsed';
+const SIDEBAR_PINNED_KEY = 'rubik_trainer_sidebar_pinned';
 
 const EMPTY_STATS: SessionStatsDto = {
   totalSolves: 0,
@@ -143,21 +143,23 @@ export default function App() {
   const isAdmin = user?.role === USER_ROLE.ADMIN && roleMode === 'admin';
   const [showAuth, setShowAuth] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+  const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+      return localStorage.getItem(SIDEBAR_PINNED_KEY) === '1';
     } catch {
       return false;
     }
   });
+  const [sidebarHovered, setSidebarHovered] = useState(false);
+  const sidebarExpanded = sidebarPinned || sidebarHovered;
   const [hasUnreadWhatsNew, setHasUnreadWhatsNew] = useState<boolean>(() => hasUnseenWhatsNew());
   const [activeTheme, setActiveTheme] = useState<UiThemeId>(() => getCachedUiTheme());
 
-  function toggleSidebarCollapsed() {
-    setSidebarCollapsed((prev) => {
+  function toggleSidebarPinned() {
+    setSidebarPinned((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+        localStorage.setItem(SIDEBAR_PINNED_KEY, next ? '1' : '0');
       } catch {
         // ignore storage errors
       }
@@ -537,164 +539,174 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar (Collapsible; fades out in True Focus Mode) */}
-      <aside
-        className={`app-sidebar hidden md:flex md:flex-col shrink-0 sticky top-0 h-screen z-30 justify-between transition-all duration-200 ${
-          sidebarCollapsed ? 'w-[72px] p-2.5' : 'w-60 p-3.5'
+      {/* Desktop Left Sidebar — Pattern 4: Hover-to-Peek + Pin (Arc / Figma style) */}
+      <div
+        className={`hidden md:block shrink-0 relative z-30 transition-[width,opacity] duration-[550ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
+          sidebarPinned ? 'w-60' : 'w-[72px]'
         } ${focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+        onMouseEnter={() => setSidebarHovered(true)}
+        onMouseLeave={() => setSidebarHovered(false)}
       >
-        <div className="space-y-4 overflow-y-auto overflow-x-hidden pr-0.5">
-          {/* Brand Logo + Collapse/Expand Toggle */}
-          <div
-            className={`flex items-center gap-2 ${
-              sidebarCollapsed ? 'flex-col' : 'justify-between px-1'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => go(ROUTES.timer)}
-              title="RubikTrainer"
-              className={`flex items-center gap-2.5 text-left cursor-pointer ${
-                sidebarCollapsed ? 'justify-center p-1' : 'min-w-0 flex-1 py-1'
-              }`}
-            >
-              <div className="grid grid-cols-2 gap-0.5 p-1.5 bg-zinc-900 rounded-xl shadow-sm shrink-0">
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3b82f6]" />
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#facc15]" />
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
-              </div>
-              {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <h1 className="app-brand-title text-base font-black tracking-tight leading-none truncate">
+        <aside
+          className={`app-sidebar fixed left-0 top-0 bottom-0 flex flex-col justify-between transition-[width,padding,box-shadow] duration-[550ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
+            sidebarExpanded
+              ? `w-60 p-3.5 ${!sidebarPinned ? 'shadow-2xl' : ''}`
+              : 'w-[72px] p-2.5'
+          }`}
+        >
+          <div className="space-y-4 overflow-y-auto overflow-x-hidden pr-0.5">
+            {/* Brand Logo + Pin Button (smoothly fades in when expanded) */}
+            <div className="flex items-center justify-between gap-2 min-h-[40px] px-1">
+              <button
+                type="button"
+                onClick={() => go(ROUTES.timer)}
+                title="RubikTrainer"
+                className="flex items-center gap-2.5 text-left cursor-pointer min-w-0 py-1"
+              >
+                <div className="grid grid-cols-2 gap-0.5 p-1.5 bg-zinc-900 rounded-xl shadow-sm shrink-0">
+                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
+                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3b82f6]" />
+                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#facc15]" />
+                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
+                </div>
+                <div
+                  className={`min-w-0 overflow-hidden transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
+                    sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
+                  }`}
+                >
+                  <h1 className="app-brand-title text-base font-black tracking-tight leading-none whitespace-nowrap">
                     RUBIKTRAINER
                   </h1>
-                  <span className="text-[11px] font-semibold text-zinc-500 block mt-0.5 truncate">
+                  <span className="text-[11px] font-semibold text-zinc-500 block mt-0.5 whitespace-nowrap">
                     Speedcubing Studio
                   </span>
                 </div>
-              )}
-            </button>
+              </button>
 
-            <button
-              type="button"
-              onClick={toggleSidebarCollapsed}
-              className="neo-btn bg-white p-1.5 shrink-0"
-              title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-            >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
-              ) : (
-                <PanelLeftClose className="w-4 h-4" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={toggleSidebarPinned}
+                className={`p-1.5 rounded-lg transition-all duration-[400ms] shrink-0 cursor-pointer ${
+                  sidebarExpanded ? 'opacity-100 scale-100' : 'opacity-0 scale-75 pointer-events-none w-0 p-0 overflow-hidden'
+                } ${
+                  sidebarPinned
+                    ? 'bg-indigo-600/15 text-indigo-600'
+                    : 'text-zinc-500 hover:bg-zinc-500/10 hover:text-zinc-900'
+                }`}
+                title={sidebarPinned ? 'Bỏ ghim (tự thu khi rê chuột ra)' : 'Ghim cố định Sidebar'}
+                aria-label={sidebarPinned ? 'Bỏ ghim Sidebar' : 'Ghim Sidebar'}
+              >
+                {sidebarPinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+              </button>
+            </div>
+
+            {/* Grouped Feature Tabs */}
+            <nav className="space-y-3.5">
+              {sidebarGroups.map((group) => (
+                <div key={group.label} className="space-y-1">
+                  <div className="h-4 flex items-center px-2.5 overflow-hidden">
+                    {sidebarExpanded ? (
+                      <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 whitespace-nowrap transition-opacity duration-[450ms] opacity-100">
+                        {group.label}
+                      </span>
+                    ) : (
+                      <div className="w-full border-t border-zinc-300/60" />
+                    )}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => go(item.path)}
+                        title={item.label}
+                        className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-3 py-2 ${
+                          item.active ? 'is-active' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span
+                            className={`transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] truncate ${
+                              sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
+                            }`}
+                          >
+                            {item.label}
+                          </span>
+                        </span>
+                        {item.dot && (
+                          <span
+                            className={`flex h-2 w-2 shrink-0 ${
+                              sidebarExpanded ? 'relative' : 'absolute top-1.5 right-1.5'
+                            }`}
+                          >
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
+                          </span>
+                        )}
+                        {!item.dot && item.badge && !item.active && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-black bg-orange-500/15 text-orange-600 shrink-0 transition-opacity duration-[400ms] ${
+                              sidebarExpanded ? 'opacity-100' : 'opacity-0 w-0 px-0 overflow-hidden'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
           </div>
 
-          {/* Grouped Feature Tabs */}
-          <nav className="space-y-3.5">
-            {sidebarGroups.map((group) => (
-              <div key={group.label} className="space-y-1">
-                {!sidebarCollapsed ? (
-                  <div className="px-2.5 text-[10px] font-black uppercase tracking-wider text-zinc-500">
-                    {group.label}
+          {/* Sidebar Footer: User / Auth */}
+          <div className="pt-3 border-t border-zinc-200/70 space-y-2">
+            {user ? (
+              sidebarExpanded ? (
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="app-user-chip px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 min-w-0 flex-1">
+                    <UserIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{user.displayName}</span>
                   </div>
-                ) : (
-                  <div className="mx-2 my-1.5 border-t border-zinc-300/60" />
-                )}
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => go(item.path)}
-                      title={item.label}
-                      className={`app-nav-pill w-full text-xs flex items-center relative ${
-                        sidebarCollapsed
-                          ? 'justify-center p-2.5'
-                          : 'justify-between gap-2 px-3 py-2'
-                      } ${item.active ? 'is-active' : ''}`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {item.dot && (
-                        <span
-                          className={`flex h-2 w-2 shrink-0 ${
-                            sidebarCollapsed ? 'absolute top-1.5 right-1.5' : 'relative'
-                          }`}
-                        >
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
-                        </span>
-                      )}
-                      {!sidebarCollapsed && !item.dot && item.badge && !item.active && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-orange-500/15 text-orange-600 shrink-0">
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-        </div>
-
-        {/* Sidebar Footer: User / Auth */}
-        <div className="pt-3 border-t border-zinc-200/70 space-y-2">
-          {user ? (
-            sidebarCollapsed ? (
-              <div className="flex flex-col items-center gap-1.5">
-                <div
-                  className="app-user-chip w-9 h-9 text-xs font-black flex items-center justify-center"
-                  title={user.displayName}
-                >
-                  {user.displayName.slice(0, 1).toUpperCase()}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="neo-btn bg-white p-2 shrink-0"
+                    title="Đăng xuất"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="neo-btn bg-white p-2"
-                  title="Đăng xuất"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              ) : (
+                <div className="flex flex-col items-center gap-1.5">
+                  <div
+                    className="app-user-chip w-9 h-9 text-xs font-black flex items-center justify-center"
+                    title={user.displayName}
+                  >
+                    {user.displayName.slice(0, 1).toUpperCase()}
+                  </div>
+                </div>
+              )
             ) : (
-              <div className="flex items-center justify-between gap-2 px-1">
-                <div className="app-user-chip px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 min-w-0 flex-1">
-                  <UserIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{user.displayName}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="neo-btn bg-white p-2 shrink-0"
-                  title="Đăng xuất"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowAuth(true)}
-              title="Đăng nhập / Đăng ký"
-              className={`neo-btn w-full py-2 text-xs flex items-center justify-center gap-1.5 ${
-                sidebarCollapsed ? 'px-0' : 'px-3'
-              }`}
-              style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
-            >
-              <LogIn className="w-4 h-4 shrink-0" />
-              {!sidebarCollapsed && <span>Đăng nhập / Đăng ký</span>}
-            </button>
-          )}
-        </div>
-      </aside>
+              <button
+                type="button"
+                onClick={() => setShowAuth(true)}
+                title="Đăng nhập / Đăng ký"
+                className={`neo-btn w-full py-2 text-xs flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  sidebarExpanded ? 'px-3' : 'px-0'
+                }`}
+                style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+              >
+                <LogIn className="w-4 h-4 shrink-0" />
+                {sidebarExpanded && <span>Đăng nhập / Đăng ký</span>}
+              </button>
+            )}
+          </div>
+        </aside>
+      </div>
 
       {/* Mobile Top Header */}
       <header
