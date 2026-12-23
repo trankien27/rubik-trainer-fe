@@ -77,9 +77,16 @@ interface FlatCaseEntry {
 interface HandbookViewProps {
   user: UserDto | null;
   initialCategory?: CfopCategoryKey | null;
+  subview?: 'browse' | 'combo';
+  onNavigateRoute?: (path: string) => void;
 }
 
-export function HandbookView({ user, initialCategory }: HandbookViewProps) {
+export function HandbookView({
+  user,
+  initialCategory,
+  subview = 'browse',
+  onNavigateRoute,
+}: HandbookViewProps) {
   const idPrefix = useId();
   const [activeCat, setActiveCat] = useState<CfopCategoryKey>(initialCategory ?? 'oll');
   const [search, setSearch] = useState('');
@@ -97,7 +104,14 @@ export function HandbookView({ user, initialCategory }: HandbookViewProps) {
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [practiceInitialCaseId, setPracticeInitialCaseId] = useState<string | null>(null);
   const [practiceSmartWeakOnly, setPracticeSmartWeakOnly] = useState(false);
-  const [comboTrainerOpen, setComboTrainerOpen] = useState(false);
+  const [comboTrainerOpen, setComboTrainerOpen] = useState(subview === 'combo');
+
+  useEffect(() => {
+    setComboTrainerOpen(subview === 'combo');
+    if (subview === 'combo') {
+      setPracticeOpen(false);
+    }
+  }, [subview]);
 
   useEffect(() => {
     if (initialCategory) {
@@ -238,6 +252,7 @@ export function HandbookView({ user, initialCategory }: HandbookViewProps) {
     setSelectedGroupId('all');
     setSearch('');
     setPopupCaseId(null);
+    onNavigateRoute?.(`/cfop/${key}`);
     tabRefs.current[key]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -358,7 +373,10 @@ export function HandbookView({ user, initialCategory }: HandbookViewProps) {
       <LlComboTrainerView
         user={user}
         learnedIds={learnedIds}
-        onBack={() => setComboTrainerOpen(false)}
+        onBack={() => {
+          setComboTrainerOpen(false);
+          onNavigateRoute?.(`/cfop/${activeCat}`);
+        }}
       />
     );
   }
@@ -416,7 +434,10 @@ export function HandbookView({ user, initialCategory }: HandbookViewProps) {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => setComboTrainerOpen(true)}
+              onClick={() => {
+                setComboTrainerOpen(true);
+                onNavigateRoute?.('/cfop/combo');
+              }}
               className="neo-btn bg-orange-500 text-white px-3 py-1.5 text-xs flex items-center gap-1.5"
               title="Luyện và phân tích Top cặp combo OLL + PLL chậm nhất"
             >

@@ -323,7 +323,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
   function copyWatchLink() {
     if (!room) return;
-    const url = `${window.location.origin}${window.location.pathname}?watch=${room.roomCode}`;
+    const url = `${window.location.origin}/solo/watch/${room.roomCode}`;
     void navigator.clipboard.writeText(url);
     setWatchLinkCopied(true);
     setTimeout(() => setWatchLinkCopied(false), 1800);

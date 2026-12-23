@@ -260,6 +260,13 @@ html[data-theme="classic"] {
   -webkit-backdrop-filter: var(--rt-blur);
 }
 
+.app-sidebar {
+  background: var(--rt-header-bg);
+  border-right: var(--rt-border);
+  backdrop-filter: var(--rt-blur);
+  -webkit-backdrop-filter: var(--rt-blur);
+}
+
 .app-mobile-nav {
   background: var(--rt-header-bg);
   border-top: var(--rt-border);

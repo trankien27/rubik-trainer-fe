@@ -12,10 +12,24 @@ import type {
 interface LeaderboardViewProps {
   user: UserDto | null;
   onRequireLogin: () => void;
+  scope?: 'global' | 'personal' | 'daily';
+  onScopeChange?: (scope: 'global' | 'personal' | 'daily') => void;
 }
 
-export function LeaderboardView({ user, onRequireLogin }: LeaderboardViewProps) {
-  const [scope, setScope] = useState<'global' | 'personal' | 'daily'>('daily');
+export function LeaderboardView({
+  user,
+  onRequireLogin,
+  scope: controlledScope,
+  onScopeChange,
+}: LeaderboardViewProps) {
+  const [internalScope, setInternalScope] = useState<'global' | 'personal' | 'daily'>(
+    controlledScope ?? 'daily'
+  );
+  const scope = controlledScope ?? internalScope;
+  const setScope = (next: 'global' | 'personal' | 'daily') => {
+    setInternalScope(next);
+    onScopeChange?.(next);
+  };
   const [metric, setMetric] = useState<'ao5' | 'ao12' | 'single'>('ao5');
   const [personalTab, setPersonalTab] = useState<'single' | 'ao5' | 'ao12'>('ao5');
   const [globalRows, setGlobalRows] = useState<GlobalLeaderboardEntryDto[]>([]);
