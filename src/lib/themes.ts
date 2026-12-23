@@ -1,4 +1,5 @@
 export type UiThemeId =
+  | 'stripe'
   | 'bento'
   | 'obsidian'
   | 'swiss'
@@ -16,14 +17,22 @@ export interface UiThemeMeta {
   swatches: [string, string, string]; // [bg, surface, accent]
 }
 
-export const DEFAULT_UI_THEME: UiThemeId = 'bento';
-export const UI_THEME_STORAGE_KEY = 'rubik_trainer_ui_theme';
+export const DEFAULT_UI_THEME: UiThemeId = 'stripe';
+export const UI_THEME_STORAGE_KEY = 'rubik_trainer_ui_theme_v2';
 
 export const UI_THEMES: UiThemeMeta[] = [
   {
+    id: 'stripe',
+    name: 'Studio Light (Apple / Stripe)',
+    tagline: 'Mặc định • Tinh tế & Thoáng',
+    description: 'Nền trắng sáng sạch kiểu Apple/Stripe, đổ bóng đa tầng siêu nhẹ, chữ mực sâu sắc nét và nhiều khoảng trắng.',
+    mode: 'light',
+    swatches: ['#f7f8fa', '#ffffff', '#0071e3'],
+  },
+  {
     id: 'bento',
     name: 'Bento Glass',
-    tagline: 'Mặc định • Kính mờ Spatial',
+    tagline: 'Kính mờ Spatial',
     description: 'Các khối Bento bo tròn lớn, hiệu ứng kính mờ trên nền gradient dịu nhẹ, hiện đại.',
     mode: 'light',
     swatches: ['#eef2ff', '#ffffff', '#4f46e5'],

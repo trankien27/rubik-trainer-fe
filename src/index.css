@@ -6,6 +6,38 @@
    ========================================================================== */
 
 :root,
+html[data-theme="stripe"] {
+  --rt-bg: #f6f7f9;
+  --rt-bg-mesh: none;
+  --rt-bg-size: 100% 100%;
+  --rt-surface: #ffffff;
+  --rt-surface-strong: #ffffff;
+  --rt-surface-soft: #f2f4f7;
+  --rt-surface-highlight: #f4f8ff;
+  --rt-header-bg: rgba(255, 255, 255, 0.92);
+  --rt-blur: blur(14px);
+  --rt-border: 1px solid rgba(15, 23, 42, 0.06);
+  --rt-border-subtle: 1px solid rgba(15, 23, 42, 0.08);
+  --rt-border-input: 1px solid rgba(15, 23, 42, 0.14);
+  --rt-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
+  --rt-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.03);
+  --rt-shadow-btn: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --rt-shadow-btn-hover: 0 3px 10px rgba(15, 23, 42, 0.08);
+  --rt-radius: 1rem;
+  --rt-radius-sm: 0.75rem;
+  --rt-radius-btn: 0.625rem;
+  --rt-text: #0a2540;
+  --rt-text-muted: #697386;
+  --rt-accent: #0071e3;
+  --rt-accent-fg: #ffffff;
+  --rt-accent-soft: rgba(0, 113, 227, 0.09);
+  --rt-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  --rt-font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+  --rt-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --rt-timer-glow: none;
+  color-scheme: light;
+}
+
 html[data-theme="bento"] {
   --rt-bg: #eef2ff;
   --rt-bg-mesh:
@@ -395,6 +427,41 @@ html[data-theme="classic"] {
 /* Soften hardcoded thick neo borders on non-brutalist themes */
 html:not([data-theme="classic"]):not([data-theme="neo2"]) .border-zinc-900 {
   border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+html[data-theme="stripe"] .app-nav-pill.is-active {
+  background: var(--rt-accent-soft);
+  color: var(--rt-accent);
+  box-shadow: none;
+  font-weight: 700;
+}
+
+html[data-theme="stripe"] .neo-btn:hover:not(:disabled) {
+  transform: none;
+}
+
+html[data-theme="stripe"] .bg-indigo-600 {
+  background-color: #0071e3 !important;
+}
+
+html[data-theme="stripe"] .text-indigo-600,
+html[data-theme="stripe"] .text-indigo-700 {
+  color: #0071e3 !important;
+}
+
+html[data-theme="stripe"] .ring-indigo-500,
+html[data-theme="stripe"] .ring-indigo-600 {
+  --tw-ring-color: #0071e3 !important;
+}
+
+html[data-theme="stripe"] .bg-\[\#fffdf5\],
+html[data-theme="stripe"] .bg-\[\#fef9c3\] {
+  background-color: #f6f7f9 !important;
+}
+
+html[data-theme="stripe"] .bg-\[\#fef08a\] {
+  background-color: #f4f8ff !important;
+  color: #0a2540;
 }
 
 html[data-theme="bento"] .neo-card.bg-white,
