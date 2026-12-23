@@ -817,8 +817,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Area */}
-      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto px-3 pt-3 pb-24 md:p-5">
+      {/* Main Content Area (Wide Full-Viewport Container) */}
+      <main className="flex-1 min-w-0 max-w-[1520px] w-full mx-auto px-3 pt-3 pb-24 md:px-6 md:py-5">
         {route.screen === 'timer' && (
           <TimerView
             sessions={sessions}
@@ -837,6 +837,7 @@ export default function App() {
             isGuest={!user}
             playerName={user?.displayName ?? 'Cuber'}
             onFocusModeChange={setFocusMode}
+            onOpenDaily={() => go(ROUTES.daily)}
             onOpenHandbookCategory={(cat) => navigate(ROUTES.cfopCategory(cat))}
           />
         )}
