@@ -13,6 +13,7 @@ import type {
   SessionSolvesResponse,
   SolveDto,
   SolvePenalty,
+  ThemeSettingDto,
   UserDto,
 } from '../types/api';
 
@@ -133,4 +134,12 @@ export const api = {
     }),
   resetAlgCategoryLearned: (category: 'f2l' | 'oll' | 'pll') =>
     request<void>(`/api/alg-practice/learned/category/${category}`, { method: 'DELETE' }),
+
+  // Global UI Theme Settings
+  getActiveTheme: () => request<ThemeSettingDto>('/api/settings/theme'),
+  adminUpdateTheme: (theme: string) =>
+    request<ThemeSettingDto>('/api/admin/theme', {
+      method: 'PUT',
+      body: JSON.stringify({ theme }),
+    }),
 };

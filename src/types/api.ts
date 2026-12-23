@@ -218,3 +218,8 @@ export interface AlgPracticeStateResponse {
   learnedCaseIds: string[];
   solves: AlgPracticeSolveDto[];
 }
+
+export interface ThemeSettingDto {
+  theme: string;
+  updatedAt: string | null;
+}

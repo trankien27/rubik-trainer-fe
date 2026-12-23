@@ -257,7 +257,7 @@ export function TimerView({
             {/* Big Tabular Display */}
             <div className="py-5 md:py-8 text-center flex-1 flex flex-col items-center justify-center">
               <div
-                className={`text-7xl sm:text-8xl md:text-9xl font-mono font-black tab-nums leading-none transition-colors ${timerColor}`}
+                className={`app-timer-glow text-7xl sm:text-8xl md:text-9xl font-mono font-black tab-nums leading-none transition-colors ${timerColor}`}
               >
                 {mainDisplay}
               </div>
