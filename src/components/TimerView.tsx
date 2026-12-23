@@ -16,8 +16,11 @@ import {
   Check,
   Gauge,
   ArrowRight,
+  Tag,
 } from 'lucide-react';
 import { CubeNet2D } from './CubeNet2D';
+import { OllPllTagModal } from './OllPllTagModal';
+import { OLL_BY_ID, PLL_BY_ID } from '../lib/llComboUtils';
 import type { CfopCategoryKey } from '../data/cfopHandbook';
 import { playPbChime } from '../lib/sound';
 import {
@@ -57,9 +60,15 @@ interface TimerViewProps {
   onNewScramble: () => void;
   solves: SolveDto[];
   stats: SessionStatsDto;
-  onSaveSolve: (rawMs: number, penalty: SolvePenalty, scramble: string) => Promise<void>;
+  onSaveSolve: (
+    rawMs: number,
+    penalty: SolvePenalty,
+    scramble: string,
+    inspectionMs?: number | null
+  ) => Promise<void>;
   onUpdatePenalty: (solveId: string, penalty: SolvePenalty) => Promise<void>;
   onDeleteSolve: (solveId: string) => Promise<void>;
+  onTagSolveCombo?: (solveId: string, ollCaseId: string, pllCaseId: string) => Promise<void>;
   isGuest: boolean;
   playerName?: string;
   onFocusModeChange?: (focused: boolean) => void;
@@ -79,6 +88,7 @@ export function TimerView({
   onSaveSolve,
   onUpdatePenalty,
   onDeleteSolve,
+  onTagSolveCombo,
   isGuest,
   playerName = 'Cuber',
   onFocusModeChange,
@@ -95,6 +105,7 @@ export function TimerView({
   const [lastSplitsMs, setLastSplitsMs] = useState<number[] | null>(null);
   const [pbBanner, setPbBanner] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'downloaded'>('idle');
+  const [tagModalSolve, setTagModalSolve] = useState<SolveDto | null>(null);
 
   const prevBestSingleRef = useRef<number | null>(stats.bestSingleMs);
   const prevBestAo5Ref = useRef<number | null>(stats.bestAo5Ms);
@@ -114,7 +125,7 @@ export function TimerView({
     inspectionEnabled,
     soundEnabled,
     phaseCount: cfopSplitEnabled ? 4 : 1,
-    onFinish: (rawMs, penalty, splits) => {
+    onFinish: (rawMs, penalty, splits, inspectionUsedMs) => {
       if (splits && splits.length === 4) {
         const durations = [
           splits[0],
@@ -126,7 +137,7 @@ export function TimerView({
       } else {
         setLastSplitsMs(null);
       }
-      void onSaveSolve(rawMs, penalty, scramble);
+      void onSaveSolve(rawMs, penalty, scramble, inspectionUsedMs);
       onNewScramble();
     },
   });
@@ -567,6 +578,26 @@ export function TimerView({
                       </>
                     )}
                   </button>
+                  {onTagSolveCombo && (
+                    <button
+                      onClick={() => setTagModalSolve(latestSolve)}
+                      className={`neo-btn px-3 py-1.5 md:py-1 text-xs flex items-center gap-1 ${
+                        latestSolve.ollCaseId && latestSolve.pllCaseId
+                          ? 'bg-indigo-600 text-white'
+                          : stats.meanMs &&
+                              latestSolve.effectiveMs &&
+                              latestSolve.effectiveMs > stats.meanMs * 1.12
+                            ? 'bg-amber-400 text-zinc-900'
+                            : 'bg-white'
+                      }`}
+                      title="Gắn cặp OLL + PLL của lượt này để đưa vào bảng phân tích điểm yếu"
+                    >
+                      <Tag className="w-3.5 h-3.5" />
+                      {latestSolve.ollCaseId && latestSolve.pllCaseId
+                        ? `${OLL_BY_ID[latestSolve.ollCaseId]?.item.label ?? 'OLL'} + ${PLL_BY_ID[latestSolve.pllCaseId]?.item.label ?? 'PLL'}`
+                        : 'Tag OLL/PLL'}
+                    </button>
+                  )}
                 </>
               ) : (
                 <span className="text-xs font-bold text-zinc-500">Chưa có lượt giải nào trong session này</span>
@@ -907,6 +938,15 @@ export function TimerView({
             </p>
           </div>
         </div>
+      )}
+      {tagModalSolve && onTagSolveCombo && (
+        <OllPllTagModal
+          solve={tagModalSolve}
+          onClose={() => setTagModalSolve(null)}
+          onSave={async (ollId, pllId) => {
+            await onTagSolveCombo(tagModalSolve.id, ollId, pllId);
+          }}
+        />
       )}
     </div>
   );

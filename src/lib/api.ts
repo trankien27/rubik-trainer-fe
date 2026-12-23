@@ -77,15 +77,27 @@ export const api = {
   // Solves
   getSessionSolves: (sessionId: string) =>
     request<SessionSolvesResponse>(`/api/solves/session/${sessionId}`),
+  getRecentSolves: (take = 300) =>
+    request<SolveDto[]>(`/api/solves/recent?take=${take}`),
   createSolve: (body: {
     sessionId: string;
     rawMs: number;
     penalty: SolvePenalty;
     scramble: string;
     comment?: string;
+    inspectionMs?: number | null;
+    ollCaseId?: string | null;
+    pllCaseId?: string | null;
   }) => request<SolveDto>('/api/solves', { method: 'POST', body: JSON.stringify(body) }),
-  updateSolve: (id: string, body: { penalty: SolvePenalty; comment?: string }) =>
-    request<SolveDto>(`/api/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  updateSolve: (
+    id: string,
+    body: {
+      penalty: SolvePenalty;
+      comment?: string;
+      ollCaseId?: string | null;
+      pllCaseId?: string | null;
+    }
+  ) => request<SolveDto>(`/api/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteSolve: (id: string) => request<void>(`/api/solves/${id}`, { method: 'DELETE' }),
 
   // Leaderboards

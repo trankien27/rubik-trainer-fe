@@ -21,7 +21,7 @@ import {
   type CfopCategoryKey,
 } from '../data/cfopHandbook';
 import { api } from '../lib/api';
-import type { AlgPracticeSolveDto, UserDto } from '../types/api';
+import type { AlgPracticeSolveDto, SolveDto, UserDto } from '../types/api';
 import { AlgPracticeView, type PracticeAttempt, type PracticeStore } from './AlgPracticeView';
 import { Cube3DPreview } from './Cube3DPreview';
 import { LlComboTrainerView } from './LlComboTrainerView';
@@ -78,6 +78,8 @@ interface HandbookViewProps {
   user: UserDto | null;
   initialCategory?: CfopCategoryKey | null;
   subview?: 'browse' | 'combo';
+  timerSolves?: SolveDto[];
+  onTagSolveCombo?: (solveId: string, ollCaseId: string, pllCaseId: string) => Promise<void>;
   onNavigateRoute?: (path: string) => void;
 }
 
@@ -85,6 +87,8 @@ export function HandbookView({
   user,
   initialCategory,
   subview = 'browse',
+  timerSolves = [],
+  onTagSolveCombo,
   onNavigateRoute,
 }: HandbookViewProps) {
   const idPrefix = useId();
@@ -373,6 +377,8 @@ export function HandbookView({
       <LlComboTrainerView
         user={user}
         learnedIds={learnedIds}
+        timerSolves={timerSolves}
+        onTagSolveCombo={onTagSolveCombo}
         onBack={() => {
           setComboTrainerOpen(false);
           onNavigateRoute?.(`/cfop/${activeCat}`);

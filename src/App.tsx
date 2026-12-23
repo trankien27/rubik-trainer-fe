@@ -13,6 +13,8 @@ import {
   Calendar,
   Menu,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import { generateScramble3x3 } from './lib/cubeEngine';
@@ -53,6 +55,7 @@ import {
 
 const GUEST_SOLVES_KEY = 'rubik_trainer_guest_solves';
 const ROLE_MODE_KEY = 'rubik_trainer_role_mode';
+const SIDEBAR_COLLAPSED_KEY = 'rubik_trainer_sidebar_collapsed';
 
 const EMPTY_STATS: SessionStatsDto = {
   totalSolves: 0,
@@ -140,8 +143,27 @@ export default function App() {
   const isAdmin = user?.role === USER_ROLE.ADMIN && roleMode === 'admin';
   const [showAuth, setShowAuth] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [hasUnreadWhatsNew, setHasUnreadWhatsNew] = useState<boolean>(() => hasUnseenWhatsNew());
   const [activeTheme, setActiveTheme] = useState<UiThemeId>(() => getCachedUiTheme());
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (route.screen === 'whats-new') {
@@ -273,7 +295,12 @@ export default function App() {
     await loadUserSessions();
   }
 
-  async function handleSaveSolve(rawMs: number, penalty: SolvePenalty, usedScramble: string) {
+  async function handleSaveSolve(
+    rawMs: number,
+    penalty: SolvePenalty,
+    usedScramble: string,
+    inspectionMs?: number | null
+  ) {
     const sessionId = user ? activeSessionId : 'guest';
     const tempId = user ? `temp-${crypto.randomUUID()}` : crypto.randomUUID();
     const next: SolveDto = {
@@ -284,6 +311,7 @@ export default function App() {
       penalty,
       effectiveMs: penalty === 'DNF' ? null : penalty === 'PLUS2' ? rawMs + 2000 : rawMs,
       scramble: usedScramble,
+      inspectionMs: inspectionMs ?? null,
       ao5Ms: null,
       ao5Dnf: false,
       ao12Ms: null,
@@ -311,6 +339,7 @@ export default function App() {
         rawMs,
         penalty,
         scramble: usedScramble,
+        inspectionMs: inspectionMs ?? null,
       })
       .catch(() => null);
 
@@ -368,6 +397,37 @@ export default function App() {
     }
 
     await api.updateSolve(targetId, { penalty }).catch(() => {});
+  }
+
+  async function handleTagSolveCombo(solveId: string, ollCaseId: string, pllCaseId: string) {
+    const target = solvesRef.current.find((s) => s.id === solveId);
+    const updatedList = solvesRef.current.map((s) =>
+      s.id === solveId ? { ...s, ollCaseId, pllCaseId } : s
+    );
+    solvesRef.current = updatedList;
+    setSolves(updatedList);
+
+    if (!user) {
+      localStorage.setItem(GUEST_SOLVES_KEY, JSON.stringify(updatedList));
+      return;
+    }
+
+    let targetId = solveId;
+    if (solveId.startsWith('temp-')) {
+      const pending = pendingCreatesRef.current.get(solveId);
+      if (!pending) return;
+      const created = await pending;
+      if (!created || deletedTempIdsRef.current.has(solveId)) return;
+      targetId = created.id;
+    }
+
+    await api
+      .updateSolve(targetId, {
+        penalty: target?.penalty ?? 'OK',
+        ollCaseId,
+        pllCaseId,
+      })
+      .catch(() => {});
   }
 
   async function handleDeleteSolve(solveId: string) {
@@ -477,42 +537,71 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar (1 tab per feature; fades out in True Focus Mode) */}
+      {/* Desktop Left Sidebar (Collapsible; fades out in True Focus Mode) */}
       <aside
-        className={`app-sidebar hidden md:flex md:flex-col w-60 shrink-0 sticky top-0 h-screen z-30 p-3.5 justify-between transition-opacity duration-200 ${
-          focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        }`}
+        className={`app-sidebar hidden md:flex md:flex-col shrink-0 sticky top-0 h-screen z-30 justify-between transition-all duration-200 ${
+          sidebarCollapsed ? 'w-[72px] p-2.5' : 'w-60 p-3.5'
+        } ${focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
       >
-        <div className="space-y-5 overflow-y-auto pr-0.5">
-          {/* Brand Logo */}
-          <button
-            type="button"
-            onClick={() => go(ROUTES.timer)}
-            className="flex items-center gap-2.5 text-left w-full px-1.5 py-1 cursor-pointer"
+        <div className="space-y-4 overflow-y-auto overflow-x-hidden pr-0.5">
+          {/* Brand Logo + Collapse/Expand Toggle */}
+          <div
+            className={`flex items-center gap-2 ${
+              sidebarCollapsed ? 'flex-col' : 'justify-between px-1'
+            }`}
           >
-            <div className="grid grid-cols-2 gap-0.5 p-1.5 bg-zinc-900 rounded-xl shadow-sm shrink-0">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3b82f6]" />
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#facc15]" />
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="app-brand-title text-base font-black tracking-tight leading-none truncate">
-                RUBIKTRAINER
-              </h1>
-              <span className="text-[11px] font-semibold text-zinc-500 block mt-0.5 truncate">
-                Speedcubing Studio
-              </span>
-            </div>
-          </button>
+            <button
+              type="button"
+              onClick={() => go(ROUTES.timer)}
+              title="RubikTrainer"
+              className={`flex items-center gap-2.5 text-left cursor-pointer ${
+                sidebarCollapsed ? 'justify-center p-1' : 'min-w-0 flex-1 py-1'
+              }`}
+            >
+              <div className="grid grid-cols-2 gap-0.5 p-1.5 bg-zinc-900 rounded-xl shadow-sm shrink-0">
+                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
+                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3b82f6]" />
+                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#facc15]" />
+                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
+              </div>
+              {!sidebarCollapsed && (
+                <div className="min-w-0">
+                  <h1 className="app-brand-title text-base font-black tracking-tight leading-none truncate">
+                    RUBIKTRAINER
+                  </h1>
+                  <span className="text-[11px] font-semibold text-zinc-500 block mt-0.5 truncate">
+                    Speedcubing Studio
+                  </span>
+                </div>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              className="neo-btn bg-white p-1.5 shrink-0"
+              title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+              aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          </div>
 
           {/* Grouped Feature Tabs */}
-          <nav className="space-y-4">
+          <nav className="space-y-3.5">
             {sidebarGroups.map((group) => (
               <div key={group.label} className="space-y-1">
-                <div className="px-2.5 text-[10px] font-black uppercase tracking-wider text-zinc-500">
-                  {group.label}
-                </div>
+                {!sidebarCollapsed ? (
+                  <div className="px-2.5 text-[10px] font-black uppercase tracking-wider text-zinc-500">
+                    {group.label}
+                  </div>
+                ) : (
+                  <div className="mx-2 my-1.5 border-t border-zinc-300/60" />
+                )}
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -520,21 +609,28 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => go(item.path)}
-                      className={`app-nav-pill w-full px-3 py-2 text-xs flex items-center justify-between gap-2 ${
-                        item.active ? 'is-active' : ''
-                      }`}
+                      title={item.label}
+                      className={`app-nav-pill w-full text-xs flex items-center relative ${
+                        sidebarCollapsed
+                          ? 'justify-center p-2.5'
+                          : 'justify-between gap-2 px-3 py-2'
+                      } ${item.active ? 'is-active' : ''}`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                       </span>
                       {item.dot && (
-                        <span className="relative flex h-2 w-2 shrink-0">
+                        <span
+                          className={`flex h-2 w-2 shrink-0 ${
+                            sidebarCollapsed ? 'absolute top-1.5 right-1.5' : 'relative'
+                          }`}
+                        >
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
                           <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
                         </span>
                       )}
-                      {!item.dot && item.badge && !item.active && (
+                      {!sidebarCollapsed && !item.dot && item.badge && !item.active && (
                         <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-orange-500/15 text-orange-600 shrink-0">
                           {item.badge}
                         </span>
@@ -550,28 +646,51 @@ export default function App() {
         {/* Sidebar Footer: User / Auth */}
         <div className="pt-3 border-t border-zinc-200/70 space-y-2">
           {user ? (
-            <div className="flex items-center justify-between gap-2 px-1">
-              <div className="app-user-chip px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 min-w-0 flex-1">
-                <UserIcon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{user.displayName}</span>
+            sidebarCollapsed ? (
+              <div className="flex flex-col items-center gap-1.5">
+                <div
+                  className="app-user-chip w-9 h-9 text-xs font-black flex items-center justify-center"
+                  title={user.displayName}
+                >
+                  {user.displayName.slice(0, 1).toUpperCase()}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="neo-btn bg-white p-2"
+                  title="Đăng xuất"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="neo-btn bg-white p-2 shrink-0"
-                title="Đăng xuất"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="app-user-chip px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 min-w-0 flex-1">
+                  <UserIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{user.displayName}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="neo-btn bg-white p-2 shrink-0"
+                  title="Đăng xuất"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )
           ) : (
             <button
               type="button"
               onClick={() => setShowAuth(true)}
-              className="neo-btn w-full py-2 text-xs flex items-center justify-center gap-1.5"
+              title="Đăng nhập / Đăng ký"
+              className={`neo-btn w-full py-2 text-xs flex items-center justify-center gap-1.5 ${
+                sidebarCollapsed ? 'px-0' : 'px-3'
+              }`}
               style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
             >
-              <LogIn className="w-4 h-4" /> Đăng nhập / Đăng ký
+              <LogIn className="w-4 h-4 shrink-0" />
+              {!sidebarCollapsed && <span>Đăng nhập / Đăng ký</span>}
             </button>
           )}
         </div>
@@ -702,6 +821,7 @@ export default function App() {
             onSaveSolve={handleSaveSolve}
             onUpdatePenalty={handleUpdatePenalty}
             onDeleteSolve={handleDeleteSolve}
+            onTagSolveCombo={handleTagSolveCombo}
             isGuest={!user}
             playerName={user?.displayName ?? 'Cuber'}
             onFocusModeChange={setFocusMode}
@@ -746,6 +866,8 @@ export default function App() {
               user={user}
               initialCategory={route.category}
               subview={route.subview}
+              timerSolves={solves}
+              onTagSolveCombo={handleTagSolveCombo}
               onNavigateRoute={(path) => navigate(path)}
             />
           )}

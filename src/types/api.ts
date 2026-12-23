@@ -42,6 +42,9 @@ export interface SolveDto {
   ao12Ms: number | null;
   ao12Dnf: boolean;
   createdAt: string;
+  inspectionMs?: number | null;
+  ollCaseId?: string | null;
+  pllCaseId?: string | null;
 }
 
 export interface SessionStatsDto {

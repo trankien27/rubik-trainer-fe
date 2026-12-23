@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Shuffle,
   Sparkles,
+  Tag,
   Target,
   Timer as TimerIcon,
   Trash2,
@@ -28,7 +29,8 @@ import {
   computeLlComboAnalytics,
   type ComboStatRow,
 } from '../lib/llComboUtils';
-import type { LlComboSolveDto, SolvePenalty, UserDto } from '../types/api';
+import { OllPllTagModal } from './OllPllTagModal';
+import type { LlComboSolveDto, SolveDto, SolvePenalty, UserDto } from '../types/api';
 
 const Cube3DPreview = lazy(() =>
   import('./Cube3DPreview').then((m) => ({ default: m.Cube3DPreview }))
@@ -47,6 +49,8 @@ interface ActiveCombo {
 interface LlComboTrainerViewProps {
   user: UserDto | null;
   learnedIds: Set<string>;
+  timerSolves?: SolveDto[];
+  onTagSolveCombo?: (solveId: string, ollCaseId: string, pllCaseId: string) => Promise<void>;
   onBack: () => void;
 }
 
@@ -61,8 +65,17 @@ function loadLocalCombos(): LlComboSolveDto[] {
   }
 }
 
-export function LlComboTrainerView({ user, learnedIds, onBack }: LlComboTrainerViewProps) {
+export function LlComboTrainerView({
+  user,
+  learnedIds,
+  timerSolves = [],
+  onTagSolveCombo,
+  onBack,
+}: LlComboTrainerViewProps) {
   const [solves, setSolves] = useState<LlComboSolveDto[]>(() => (user ? [] : loadLocalCombos()));
+  const [recentTimerSolves, setRecentTimerSolves] = useState<SolveDto[]>(timerSolves);
+  const [analyticsTab, setAnalyticsTab] = useState<'timer' | 'drill'>('timer');
+  const [taggingSolve, setTaggingSolve] = useState<SolveDto | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(user));
   const [drillMode, setDrillMode] = useState<DrillMode>('random');
   const [targetedKey, setTargetedKey] = useState<string | null>(null);
@@ -74,22 +87,24 @@ export function LlComboTrainerView({ user, learnedIds, onBack }: LlComboTrainerV
   const [show3D, setShow3D] = useState(false);
   const [lastCompletedCombo, setLastCompletedCombo] = useState<ActiveCombo | null>(null);
 
-  // Load history from backend when logged in
+  // Load history from backend when logged in (both LL Drill solves & real Timer solves across sessions)
   useEffect(() => {
     if (!user) {
       setSolves(loadLocalCombos());
+      setRecentTimerSolves(timerSolves);
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
-    api
-      .getLlComboState()
-      .then((res) => {
-        if (!cancelled) setSolves(res.solves);
-      })
-      .catch(() => {
-        if (!cancelled) setSolves(loadLocalCombos());
+    Promise.all([
+      api.getLlComboState().catch(() => ({ solves: loadLocalCombos() })),
+      api.getRecentSolves(300).catch(() => timerSolves),
+    ])
+      .then(([comboRes, realSolves]) => {
+        if (cancelled) return;
+        setSolves(comboRes.solves);
+        setRecentTimerSolves(realSolves.length > 0 ? realSolves : timerSolves);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -97,9 +112,9 @@ export function LlComboTrainerView({ user, learnedIds, onBack }: LlComboTrainerV
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, timerSolves]);
 
-  // Persist guest solves locally
+  // Persist guest drill solves locally
   useEffect(() => {
     if (user) return;
     try {
@@ -109,8 +124,65 @@ export function LlComboTrainerView({ user, learnedIds, onBack }: LlComboTrainerV
     }
   }, [solves, user]);
 
-  const analytics = useMemo(() => computeLlComboAnalytics(solves), [solves]);
-  const topWeakCombos = useMemo(() => analytics.comboRows.slice(0, 5), [analytics.comboRows]);
+  // Convert tagged real Timer solves into LlComboSolveDto entries so they feed directly into Weakness Analytics
+  const taggedTimerAsCombos = useMemo<LlComboSolveDto[]>(() => {
+    return recentTimerSolves
+      .filter((s) => Boolean(s.ollCaseId && s.pllCaseId))
+      .map((s) => ({
+        id: `timer-${s.id}`,
+        ollCaseId: s.ollCaseId!,
+        pllCaseId: s.pllCaseId!,
+        setupScramble: s.scramble,
+        rawMs: s.rawMs,
+        inspectionMs: s.inspectionMs ?? null,
+        penalty: s.penalty,
+        effectiveMs: s.effectiveMs,
+        createdAt: s.createdAt,
+      }));
+  }, [recentTimerSolves]);
+
+  // Identify slowest untagged real Timer solves so user can 1-click tag their real scrambles
+  const timerMeanMs = useMemo(() => {
+    const valid = recentTimerSolves
+      .map((s) => s.effectiveMs)
+      .filter((x): x is number => x !== null);
+    return valid.length ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : null;
+  }, [recentTimerSolves]);
+
+  const slowUntaggedTimerSolves = useMemo(() => {
+    return [...recentTimerSolves]
+      .filter((s) => s.effectiveMs !== null && (!s.ollCaseId || !s.pllCaseId))
+      .sort((a, b) => (b.effectiveMs ?? 0) - (a.effectiveMs ?? 0))
+      .slice(0, 6);
+  }, [recentTimerSolves]);
+
+  // Separate apples-to-apples analytics:
+  // 1) Pure LL Drill analytics (only OLL + PLL execution time)
+  const drillAnalytics = useMemo(() => computeLlComboAnalytics(solves), [solves]);
+  // 2) Full-solve Timer analytics (impact of OLL + PLL on full solve time vs session mean)
+  const timerAnalytics = useMemo(
+    () => computeLlComboAnalytics(taggedTimerAsCombos),
+    [taggedTimerAsCombos]
+  );
+
+  const activeAnalytics = analyticsTab === 'timer' ? timerAnalytics : drillAnalytics;
+  const topWeakCombos = useMemo(() => {
+    const primary = drillAnalytics.comboRows.length > 0 ? drillAnalytics.comboRows : timerAnalytics.comboRows;
+    return primary.slice(0, 5);
+  }, [drillAnalytics.comboRows, timerAnalytics.comboRows]);
+
+  async function handleSaveTimerTag(solve: SolveDto, ollId: string, pllId: string) {
+    setRecentTimerSolves((prev) =>
+      prev.map((s) => (s.id === solve.id ? { ...s, ollCaseId: ollId, pllCaseId: pllId } : s))
+    );
+    if (onTagSolveCombo) {
+      await onTagSolveCombo(solve.id, ollId, pllId);
+    } else if (user) {
+      await api
+        .updateSolve(solve.id, { penalty: solve.penalty, ollCaseId: ollId, pllCaseId: pllId })
+        .catch(() => {});
+    }
+  }
 
   const pickNextCombo = useCallback(
     (mode: DrillMode, forceTargetKey?: string | null): ActiveCombo => {
@@ -570,133 +642,233 @@ export function LlComboTrainerView({ user, learnedIds, onBack }: LlComboTrainerV
           )}
         </div>
 
-        {/* RIGHT: Weakness Analytics Dashboard */}
+        {/* RIGHT: Weakness Analytics Dashboard (Strictly Separated: Full Timer vs Pure LL Drill) */}
         <div className="lg:col-span-5 space-y-3">
+          {/* Analytics Source Switcher (2 clean tabs, zero unit mixing) */}
+          <div className="neo-card p-1.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAnalyticsTab('timer')}
+              className={`neo-btn py-2 px-2.5 text-xs flex items-center justify-center gap-1.5 ${
+                analyticsTab === 'timer' ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
+              }`}
+            >
+              Từ Timer thật ({taggedTimerAsCombos.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnalyticsTab('drill')}
+              className={`neo-btn py-2 px-2.5 text-xs flex items-center justify-center gap-1.5 ${
+                analyticsTab === 'drill' ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
+              }`}
+            >
+              Riêng OLL+PLL Drill ({solves.length})
+            </button>
+          </div>
+
           {/* KPI Strip */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="neo-card-sm p-3">
-              <div className="text-[11px] font-bold text-zinc-500">Trung bình LL</div>
-              <div className="text-2xl font-mono font-black tab-nums mt-0.5">
-                {formatMs(analytics.overallMeanMs)}
+              <div className="text-[11px] font-bold text-zinc-500">
+                {analyticsTab === 'timer' ? 'TB bài giải (Timer)' : 'TB riêng OLL + PLL'}
               </div>
-              <div className="text-[10px] text-zinc-500">{analytics.totalSolves} lượt • {analytics.uniqueCombos} cặp</div>
+              <div className="text-2xl font-mono font-black tab-nums mt-0.5">
+                {formatMs(analyticsTab === 'timer' ? timerMeanMs : drillAnalytics.overallMeanMs)}
+              </div>
+              <div className="text-[10px] text-zinc-500">
+                {activeAnalytics.totalSolves} lượt • {activeAnalytics.uniqueCombos} cặp
+              </div>
             </div>
             <div className="neo-card-sm p-3">
               <div className="text-[11px] font-bold text-zinc-500">Khảo sát TB (Inspection)</div>
               <div className="text-2xl font-mono font-black text-amber-600 tab-nums mt-0.5">
-                {formatMs(analytics.overallAvgInspectionMs)}
+                {formatMs(activeAnalytics.overallAvgInspectionMs)}
               </div>
-              <div className="text-[10px] text-zinc-500">Tự động đo khi bật 15s</div>
+              <div className="text-[10px] text-zinc-500">
+                {analyticsTab === 'timer' ? 'Đo tự động trên Timer chính' : 'Đo tự động khi bật 15s'}
+              </div>
             </div>
           </div>
 
           {/* Top Slowest OLL+PLL Combos */}
           <div className="neo-card p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-black flex items-center gap-1.5">
                 <BarChart3 className="w-4 h-4 text-red-500" />
-                Top Cặp Combo OLL + PLL Chậm Nhất
+                {analyticsTab === 'timer'
+                  ? 'Top Combo làm bài giải chậm nhất'
+                  : 'Top Combo OLL + PLL chậm nhất (LL)'}
               </h3>
-              {loading && <span className="text-[11px] text-zinc-500">Đang tải...</span>}
             </div>
+            {loading && <div className="text-[11px] text-zinc-500">Đang đồng bộ dữ liệu...</div>}
 
-            {analytics.comboRows.length === 0 ? (
+            {activeAnalytics.comboRows.length === 0 ? (
               <div className="py-8 text-center text-xs font-semibold text-zinc-500">
-                Chưa có dữ liệu. Hãy giải vài cặp OLL + PLL bên trái để hệ thống phân tích Top combo chậm nhất của bạn!
+                {analyticsTab === 'timer'
+                  ? 'Chưa có lượt Timer nào được gắn OLL/PLL. Hãy gắn nhanh ở danh sách bên dưới hoặc nút "Tag OLL/PLL" trên trang WCA Timer!'
+                  : 'Chưa có lượt Drill nào. Hãy giải vài cặp OLL + PLL bên trái để đo tốc độ riêng mặt cuối!'}
               </div>
             ) : (
               <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
-                {analytics.comboRows.slice(0, 10).map((row, idx) => (
-                  <div
-                    key={row.key}
-                    className={`neo-card-sm p-2.5 flex items-center justify-between gap-2 ${
-                      targetedKey === row.key && drillMode === 'targeted'
-                        ? 'ring-2 ring-indigo-500'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-xs font-black w-5 text-zinc-500 shrink-0">
-                        #{idx + 1}
-                      </span>
-                      <div className="flex items-center -space-x-1.5 shrink-0">
-                        {row.ollImage && (
-                          <img
-                            src={row.ollImage}
-                            alt={row.ollLabel}
-                            className="w-8 h-8 object-contain rounded-md bg-white border border-zinc-200 p-0.5"
-                          />
-                        )}
-                        {row.pllImage && (
-                          <img
-                            src={row.pllImage}
-                            alt={row.pllLabel}
-                            className="w-8 h-8 object-contain rounded-md bg-white border border-zinc-200 p-0.5"
-                          />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-black truncate">
-                          {row.ollLabel} + {row.pllLabel}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500">
-                          <span>{row.solveCount} lượt</span>
-                          {row.avgInspectionMs != null && (
-                            <span>• KS: {formatMs(row.avgInspectionMs)}</span>
+                {activeAnalytics.comboRows.slice(0, 10).map((row, idx) => {
+                  const deltaVsTimerMean =
+                    analyticsTab === 'timer' && timerMeanMs && row.meanMs !== null
+                      ? row.meanMs - timerMeanMs
+                      : null;
+                  return (
+                    <div
+                      key={row.key}
+                      className={`neo-card-sm p-2.5 flex items-center justify-between gap-2 ${
+                        targetedKey === row.key && drillMode === 'targeted'
+                          ? 'ring-2 ring-indigo-500'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-xs font-black w-5 text-zinc-500 shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <div className="flex items-center -space-x-1.5 shrink-0">
+                          {row.ollImage && (
+                            <img
+                              src={row.ollImage}
+                              alt={row.ollLabel}
+                              className="w-8 h-8 object-contain rounded-md bg-white border border-zinc-200 p-0.5"
+                            />
                           )}
-                          {row.diagnosis === 'recognition' && (
-                            <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 font-bold">
-                              Khảo sát lâu
-                            </span>
-                          )}
-                          {row.diagnosis === 'execution' && (
-                            <span className="px-1.5 py-0.2 rounded bg-red-500/15 text-red-700 font-bold">
-                              Xoay chậm
-                            </span>
-                          )}
-                          {row.improvementMs !== null && row.improvementMs > 50 && (
-                            <span className="text-emerald-600 font-bold inline-flex items-center gap-0.5">
-                              <TrendingDown className="w-3 h-3" /> -{formatMs(row.improvementMs)}
-                            </span>
+                          {row.pllImage && (
+                            <img
+                              src={row.pllImage}
+                              alt={row.pllLabel}
+                              className="w-8 h-8 object-contain rounded-md bg-white border border-zinc-200 p-0.5"
+                            />
                           )}
                         </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="text-right">
-                        <div className="font-mono text-sm font-black text-red-600 tab-nums">
-                          {row.meanMs !== null ? formatMs(row.meanMs) : 'DNF'}
-                        </div>
-                        {row.bestMs !== null && (
-                          <div className="font-mono text-[10px] text-zinc-500">
-                            PB {formatMs(row.bestMs)}
+                        <div className="min-w-0">
+                          <div className="text-xs font-black truncate">
+                            {row.ollLabel} + {row.pllLabel}
                           </div>
-                        )}
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500">
+                            <span>{row.solveCount} lượt</span>
+                            {row.avgInspectionMs != null && (
+                              <span>• KS: {formatMs(row.avgInspectionMs)}</span>
+                            )}
+                            {deltaVsTimerMean !== null && deltaVsTimerMean > 0 && (
+                              <span className="px-1.5 py-0.2 rounded bg-red-500/15 text-red-700 font-mono font-bold">
+                                +{formatMs(deltaVsTimerMean)} vs TB
+                              </span>
+                            )}
+                            {analyticsTab === 'drill' && row.diagnosis === 'recognition' && (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 font-bold">
+                                Khảo sát lâu
+                              </span>
+                            )}
+                            {analyticsTab === 'drill' && row.diagnosis === 'execution' && (
+                              <span className="px-1.5 py-0.2 rounded bg-red-500/15 text-red-700 font-bold">
+                                Xoay chậm
+                              </span>
+                            )}
+                            {row.improvementMs !== null && row.improvementMs > 50 && (
+                              <span className="text-emerald-600 font-bold inline-flex items-center gap-0.5">
+                                <TrendingDown className="w-3 h-3" /> -{formatMs(row.improvementMs)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => startDrillForCombo(row)}
-                        className="neo-btn px-2 py-1 text-[10px]"
-                        style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
-                      >
-                        Luyện
-                      </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-right">
+                          <div className="font-mono text-sm font-black text-red-600 tab-nums">
+                            {row.meanMs !== null ? formatMs(row.meanMs) : 'DNF'}
+                          </div>
+                          {row.bestMs !== null && (
+                            <div className="font-mono text-[10px] text-zinc-500">
+                              PB {formatMs(row.bestMs)}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => startDrillForCombo(row)}
+                          className="neo-btn px-2 py-1 text-[10px]"
+                          style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+                        >
+                          Luyện
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
 
+          {/* Slowest Real Timer Solves Waiting for 1-Click OLL/PLL Tag (Shown on Timer Tab) */}
+          {analyticsTab === 'timer' && slowUntaggedTimerSolves.length > 0 && (
+            <div className="neo-card p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wide flex items-center gap-1.5 text-amber-600">
+                    <Tag className="w-3.5 h-3.5" />
+                    Lượt giải chậm từ Timer thật (chưa gắn OLL/PLL)
+                  </h3>
+                  <p className="text-[11px] text-zinc-500">
+                    Gắn nhanh OLL + PLL cho các scramble bạn vừa giải chậm trên Timer chính để đưa thẳng vào bảng phân tích
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-1.5 max-h-[240px] overflow-y-auto">
+                {slowUntaggedTimerSolves.map((s) => {
+                  const delta =
+                    timerMeanMs && s.effectiveMs ? s.effectiveMs - timerMeanMs : null;
+                  return (
+                    <div
+                      key={s.id}
+                      className="neo-card-sm px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm font-black text-red-600 tab-nums">
+                            {formatSolveDisplay(s.effectiveMs, s.penalty)}
+                          </span>
+                          {delta !== null && delta > 0 && (
+                            <span className="text-[10px] font-mono font-bold text-amber-700 bg-amber-500/15 px-1.5 py-0.2 rounded">
+                              +{formatMs(delta)} so với TB
+                            </span>
+                          )}
+                          {s.inspectionMs != null && (
+                            <span className="text-[10px] font-mono text-zinc-500">
+                              KS: {formatMs(s.inspectionMs)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-mono text-[10px] text-zinc-500 truncate mt-0.5">
+                          {s.scramble}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTaggingSolve(s)}
+                        className="neo-btn bg-white px-2.5 py-1 text-[11px] shrink-0 flex items-center gap-1"
+                      >
+                        <Tag className="w-3 h-3 text-indigo-600" /> Gắn OLL/PLL
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Rollup: Slowest Individual OLL & PLL */}
-          {(analytics.slowestOlls.length > 0 || analytics.slowestPlls.length > 0) && (
+          {(activeAnalytics.slowestOlls.length > 0 || activeAnalytics.slowestPlls.length > 0) && (
             <div className="grid grid-cols-2 gap-2.5">
               <div className="neo-card p-3 space-y-1.5">
                 <div className="text-[11px] font-black uppercase text-amber-600">
                   Top OLL chậm nhất
                 </div>
-                {analytics.slowestOlls.map((o) => (
+                {activeAnalytics.slowestOlls.map((o) => (
                   <div key={o.caseId} className="flex items-center justify-between text-xs">
                     <span className="font-bold truncate">{o.label}</span>
                     <span className="font-mono font-black tab-nums">{formatMs(o.meanMs)}</span>
@@ -707,7 +879,7 @@ export function LlComboTrainerView({ user, learnedIds, onBack }: LlComboTrainerV
                 <div className="text-[11px] font-black uppercase text-blue-600">
                   Top PLL chậm nhất
                 </div>
-                {analytics.slowestPlls.map((p) => (
+                {activeAnalytics.slowestPlls.map((p) => (
                   <div key={p.caseId} className="flex items-center justify-between text-xs">
                     <span className="font-bold truncate">{p.label}</span>
                     <span className="font-mono font-black tab-nums">{formatMs(p.meanMs)}</span>
@@ -718,6 +890,15 @@ export function LlComboTrainerView({ user, learnedIds, onBack }: LlComboTrainerV
           )}
         </div>
       </div>
+      {taggingSolve && (
+        <OllPllTagModal
+          solve={taggingSolve}
+          onClose={() => setTaggingSolve(null)}
+          onSave={async (ollId, pllId) => {
+            await handleSaveTimerTag(taggingSolve, ollId, pllId);
+          }}
+        />
+      )}
     </div>
   );
 }
