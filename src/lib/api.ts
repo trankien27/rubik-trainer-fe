@@ -137,10 +137,14 @@ async function request<T>(path: string, options: RequestInit = {}, allowRetry = 
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
-  if (res.status === 401 && allowRetry && !isAuthBypass && getStoredRefreshToken()) {
-    const newToken = await refreshAccessToken();
-    if (newToken) {
-      return request<T>(path, options, false);
+  if (res.status === 401 && allowRetry && !isAuthBypass) {
+    if (getStoredRefreshToken()) {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        return request<T>(path, options, false);
+      }
+    } else {
+      clearAuthTokens();
     }
   }
 

@@ -61,6 +61,28 @@ import {
 const GUEST_SOLVES_KEY = 'rubik_trainer_guest_solves';
 const ROLE_MODE_KEY = 'rubik_trainer_role_mode';
 const SIDEBAR_PINNED_KEY = 'rubik_trainer_sidebar_pinned';
+const CACHED_USER_KEY = 'rubik_trainer_cached_user';
+
+function readCachedUser(): UserDto | null {
+  try {
+    if (!getStoredToken() && !getStoredRefreshToken()) return null;
+    const raw = localStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserDto;
+    return parsed && typeof parsed.id === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(user: UserDto | null) {
+  try {
+    if (user) localStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+    else localStorage.removeItem(CACHED_USER_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const EMPTY_STATS: SessionStatsDto = {
   totalSolves: 0,
@@ -136,7 +158,7 @@ function recomputeSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; stats: S
 
 export default function App() {
   const { route, navigate } = useAppRoute();
-  const [user, setUser] = useState<UserDto | null>(null);
+  const [user, setUser] = useState<UserDto | null>(() => readCachedUser());
   const [focusMode, setFocusMode] = useState(false);
   const [roleMode, setRoleMode] = useState<LoginRoleMode>(() => {
     try {
@@ -180,10 +202,12 @@ export default function App() {
   }, [route.screen]);
 
   const [scramble, setScramble] = useState(() => generateScramble3x3());
-  const [sessions, setSessions] = useState<SessionDto[]>([
-    { id: 'guest', name: '3x3x3 Local', eventType: '333', isDefault: true, solveCount: 0, createdAt: '' },
-  ]);
-  const [activeSessionId, setActiveSessionId] = useState('guest');
+  const [sessions, setSessions] = useState<SessionDto[]>(() =>
+    readCachedUser()
+      ? [{ id: 'loading', name: 'Đang đồng bộ phiên...', eventType: '333', isDefault: true, solveCount: 0, createdAt: '' }]
+      : [{ id: 'guest', name: '3x3x3 Local', eventType: '333', isDefault: true, solveCount: 0, createdAt: '' }]
+  );
+  const [activeSessionId, setActiveSessionId] = useState(() => (readCachedUser() ? 'loading' : 'guest'));
   const [solves, setSolves] = useState<SolveDto[]>([]);
   const [stats, setStats] = useState<SessionStatsDto>(EMPTY_STATS);
 
@@ -263,11 +287,13 @@ export default function App() {
     }
   }, [activeTheme]);
 
-  // Bootstrap auth on mount (supports silent refresh when access token expired)
+  // Bootstrap auth on mount (hydrates immediately from cached user; verifies & refreshes silently in background)
   useEffect(() => {
     const token = getStoredToken();
     const refreshToken = getStoredRefreshToken();
     if (!token && !refreshToken) {
+      writeCachedUser(null);
+      setUser(null);
       loadGuestData();
       return;
     }
@@ -275,11 +301,17 @@ export default function App() {
       .me()
       .then((u) => {
         setUser(u);
+        writeCachedUser(u);
         return loadUserSessions();
       })
       .catch(() => {
-        clearAuthTokens();
-        loadGuestData();
+        // Only clear session if tokens were actually invalidated (401/403)
+        if (!getStoredToken() && !getStoredRefreshToken()) {
+          clearAuthTokens();
+          writeCachedUser(null);
+          setUser(null);
+          loadGuestData();
+        }
       });
   }, [loadGuestData, loadUserSessions]);
 
@@ -474,6 +506,7 @@ export default function App() {
     const refreshToken = getStoredRefreshToken();
     void api.logout(refreshToken).catch(() => {});
     clearAuthTokens();
+    writeCachedUser(null);
     try {
       sessionStorage.removeItem(ROLE_MODE_KEY);
     } catch {
@@ -964,6 +997,7 @@ export default function App() {
           onClose={() => setShowAuth(false)}
           onSuccess={(u, chosenMode) => {
             setUser(u);
+            writeCachedUser(u);
             const effectiveMode: LoginRoleMode =
               u.role === USER_ROLE.ADMIN ? chosenMode : 'user';
             setRoleMode(effectiveMode);
