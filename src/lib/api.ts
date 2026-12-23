@@ -6,7 +6,11 @@ import type {
   AlgPracticeSolveDto,
   AlgPracticeStateResponse,
   AuthResponse,
+  DailyChallengeStateDto,
+  DailySolveItemDto,
   GlobalLeaderboardEntryDto,
+  LlComboSolveDto,
+  LlComboStateResponse,
   MatchHistoryDto,
   PersonalLeaderboardDto,
   SessionDto,
@@ -142,4 +146,26 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ theme }),
     }),
+
+  // Daily Ao5 Challenge
+  getDailyChallenge: () => request<DailyChallengeStateDto>('/api/daily'),
+  submitDailyChallenge: (solves: DailySolveItemDto[]) =>
+    request<DailyChallengeStateDto>('/api/daily/submit', {
+      method: 'POST',
+      body: JSON.stringify({ solves }),
+    }),
+
+  // Last Layer (OLL + PLL) Combo Trainer & Analytics
+  getLlComboState: () => request<LlComboStateResponse>('/api/ll-combos/state'),
+  createLlComboSolve: (body: {
+    ollCaseId: string;
+    pllCaseId: string;
+    setupScramble: string;
+    rawMs: number;
+    inspectionMs?: number | null;
+    penalty: SolvePenalty;
+  }) => request<LlComboSolveDto>('/api/ll-combos/solves', { method: 'POST', body: JSON.stringify(body) }),
+  updateLlComboSolve: (id: string, body: { penalty: SolvePenalty }) =>
+    request<LlComboSolveDto>(`/api/ll-combos/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteLlComboSolve: (id: string) => request<void>(`/api/ll-combos/solves/${id}`, { method: 'DELETE' }),
 };

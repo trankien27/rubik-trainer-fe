@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Trophy, Medal, User as UserIcon, Globe, Swords } from 'lucide-react';
+import { Trophy, Medal, User as UserIcon, Globe, Swords, Calendar } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatMs } from '../lib/cubeEngine';
+import { DailyChallengeView } from './DailyChallengeView';
 import type {
   GlobalLeaderboardEntryDto,
   PersonalLeaderboardDto,
@@ -14,7 +15,7 @@ interface LeaderboardViewProps {
 }
 
 export function LeaderboardView({ user, onRequireLogin }: LeaderboardViewProps) {
-  const [scope, setScope] = useState<'global' | 'personal'>('global');
+  const [scope, setScope] = useState<'global' | 'personal' | 'daily'>('daily');
   const [metric, setMetric] = useState<'ao5' | 'ao12' | 'single'>('ao5');
   const [personalTab, setPersonalTab] = useState<'single' | 'ao5' | 'ao12'>('ao5');
   const [globalRows, setGlobalRows] = useState<GlobalLeaderboardEntryDto[]>([]);
@@ -31,7 +32,7 @@ export function LeaderboardView({ user, onRequireLogin }: LeaderboardViewProps) 
         if (scope === 'global') {
           const rows = await api.getGlobalLeaderboard(metric);
           if (!cancelled) setGlobalRows(rows);
-        } else if (user) {
+        } else if (scope === 'personal' && user) {
           const data = await api.getPersonalLeaderboard();
           if (!cancelled) setPersonalData(data);
         }
@@ -70,7 +71,15 @@ export function LeaderboardView({ user, onRequireLogin }: LeaderboardViewProps) 
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setScope('daily')}
+            className={`neo-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+              scope === 'daily' ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-900'
+            }`}
+          >
+            <Calendar className="w-4 h-4" /> Daily Ao5
+          </button>
           <button
             onClick={() => setScope('global')}
             className={`neo-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
@@ -90,13 +99,15 @@ export function LeaderboardView({ user, onRequireLogin }: LeaderboardViewProps) 
         </div>
       </div>
 
-      {error && (
+      {error && scope !== 'daily' && (
         <div className="neo-card p-4 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">
           {error} (Hãy chắc chắn Backend API và PostgreSQL đã chạy)
         </div>
       )}
 
-      {scope === 'global' ? (
+      {scope === 'daily' ? (
+        <DailyChallengeView user={user} onRequireLogin={onRequireLogin} />
+      ) : scope === 'global' ? (
         <div className="space-y-4">
           {/* Metric Filter */}
           <div className="flex flex-wrap items-center gap-2">

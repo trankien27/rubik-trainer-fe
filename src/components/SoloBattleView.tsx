@@ -16,10 +16,13 @@ import {
   Volume2,
   VolumeX,
   SwitchCamera,
+  Eye,
+  Share2,
 } from 'lucide-react';
 import { api, getStoredToken } from '../lib/api';
 import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
+import { copyShareCardToClipboard, downloadShareCard } from '../lib/shareCard';
 import { useWcaTimer, type TimerPhase } from '../hooks/useWcaTimer';
 import { useSoloMedia } from '../hooks/useSoloMedia';
 import { CubeNet2D } from './CubeNet2D';
@@ -32,6 +35,7 @@ const QUICK_REACTIONS = ['🔥 Gắt', '👏 GG', '😱 Sub-10!'] as const;
 interface SoloBattleViewProps {
   user: UserDto | null;
   onRequireLogin: () => void;
+  initialWatchCode?: string | null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -51,14 +55,17 @@ function extractHubError(err: unknown, fallback: string): string {
   return err.message;
 }
 
-export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
-  const [soloMode, setSoloMode] = useState<'online' | 'local'>(() => (user ? 'online' : 'local'));
+export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloBattleViewProps) {
+  const [soloMode, setSoloMode] = useState<'online' | 'local'>(() => (user || initialWatchCode ? 'online' : 'local'));
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState<SoloRoomSnapshot | null>(null);
+  const [isSpectator, setIsSpectator] = useState(false);
   const [format, setFormat] = useState<'FIRST_TO_5' | 'BO5' | 'AO5'>('FIRST_TO_5');
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(() => initialWatchCode ?? '');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [watchLinkCopied, setWatchLinkCopied] = useState(false);
+  const [shareDone, setShareDone] = useState(false);
   const [history, setHistory] = useState<MatchHistoryDto[]>([]);
   const [hubConn, setHubConn] = useState<signalR.HubConnection | null>(null);
   const [myReaction, setMyReaction] = useState<string | null>(null);
@@ -132,9 +139,18 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
 
     connection
       .start()
-      .then(() => {
+      .then(async () => {
         setConnected(true);
         setError(null);
+        if (initialWatchCode) {
+          try {
+            const snap = await connection.invoke<SoloRoomSnapshot>('WatchRoom', initialWatchCode);
+            setRoom(snap);
+            setIsSpectator(true);
+          } catch (err) {
+            setError(extractHubError(err, 'Không tìm thấy phòng để xem trực tiếp.'));
+          }
+        }
       })
       .catch(() => {
         setConnected(false);
@@ -148,7 +164,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
       connRef.current = null;
       setHubConn(null);
     };
-  }, [userId, loadHistory]);
+  }, [userId, loadHistory, initialWatchCode]);
 
   const meInRoom =
     room && user
@@ -266,6 +282,7 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
     setError(null);
     try {
       const snap = await connRef.current.invoke<SoloRoomSnapshot>('JoinRoom', cleanedCode);
+      setIsSpectator(false);
       setRoom(snap);
       setJoinCode('');
     } catch (err) {
@@ -273,11 +290,27 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
     }
   }
 
+  async function handleWatchRoom() {
+    const cleanedCode = joinCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    if (!connRef.current || !cleanedCode) return;
+    setError(null);
+    try {
+      const snap = await connRef.current.invoke<SoloRoomSnapshot>('WatchRoom', cleanedCode);
+      setIsSpectator(true);
+      setRoom(snap);
+      setJoinCode('');
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể xem phòng này.'));
+    }
+  }
+
   async function handleLeaveRoom() {
     soloMedia.stopAllMedia();
     if (connRef.current && room) {
-      await connRef.current.invoke('LeaveRoom', room.roomCode).catch(() => {});
+      const method = isSpectator ? 'LeaveWatch' : 'LeaveRoom';
+      await connRef.current.invoke(method, room.roomCode).catch(() => {});
     }
+    setIsSpectator(false);
     setRoom(null);
   }
 
@@ -286,6 +319,44 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
     void navigator.clipboard.writeText(room.roomCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  }
+
+  function copyWatchLink() {
+    if (!room) return;
+    const url = `${window.location.origin}${window.location.pathname}?watch=${room.roomCode}`;
+    void navigator.clipboard.writeText(url);
+    setWatchLinkCopied(true);
+    setTimeout(() => setWatchLinkCopied(false), 1800);
+  }
+
+  async function handleShareSoloCard() {
+    if (!room) return;
+    const winnerName =
+      room.winnerId === room.player1.userId
+        ? room.player1.displayName
+        : room.player2 && room.winnerId === room.player2.userId
+          ? room.player2.displayName
+          : 'Hòa / Đang đấu';
+    const payload = {
+      title: `Solo 1v1 • ${room.format} • Phòng ${room.roomCode}`,
+      badge: room.status === 'FINISHED' ? `WINNER: ${winnerName}` : `LIVE VÁN ${room.currentRound}`,
+      headline: `${room.player1.score} - ${room.player2?.score ?? 0}`,
+      subtitle: `${room.player1.displayName} vs ${room.player2?.displayName ?? 'Đang chờ'}`,
+      scramble: room.currentScramble,
+      playerName: user?.displayName ?? 'Cuber',
+      stats: [
+        { label: room.player1.displayName, value: `${room.player1.score} điểm` },
+        { label: room.player2?.displayName ?? 'Player 2', value: `${room.player2?.score ?? 0} điểm` },
+        { label: 'Số ván', value: `${room.rounds.length}` },
+        { label: 'Khán giả', value: `${room.spectatorCount ?? 0}` },
+      ],
+    };
+    const ok = await copyShareCardToClipboard(payload);
+    if (!ok) {
+      await downloadShareCard(payload, `solo-${room.roomCode}.png`);
+    }
+    setShareDone(true);
+    setTimeout(() => setShareDone(false), 1800);
   }
 
   const modeSwitcher = (
@@ -413,15 +484,95 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
                 maxLength={8}
                 className="neo-input w-full font-mono text-lg tracking-widest uppercase text-center"
               />
-              <button
-                type="submit"
-                disabled={!connected || !joinCode.trim()}
-                className="neo-btn w-full py-3 bg-[#3b82f6] text-white text-sm"
-              >
-                Vào phòng chiến ngay
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="submit"
+                  disabled={!connected || !joinCode.trim()}
+                  className="neo-btn w-full py-3 bg-[#3b82f6] text-white text-sm"
+                >
+                  Vào phòng chiến ngay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleWatchRoom()}
+                  disabled={!connected || !joinCode.trim()}
+                  className="neo-btn w-full py-3 bg-white text-zinc-900 text-sm flex items-center justify-center gap-1.5"
+                >
+                  <Eye className="w-4 h-4 text-indigo-600" /> Xem trực tiếp
+                </button>
+              </div>
             </form>
           </div>
+        </div>
+      ) : isSpectator ? (
+        /* Spectator Live Broadcast View */
+        <div className="space-y-4">
+          <div className="neo-card p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="px-2.5 py-1 rounded-full bg-red-600 text-white text-[11px] font-black flex items-center gap-1">
+                <Eye className="w-3.5 h-3.5" /> SPECTATOR LIVE ({room.spectatorCount ?? 1})
+              </span>
+              <span className="font-mono text-sm font-black">Phòng {room.roomCode} • {room.format}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={copyWatchLink} className="neo-btn bg-white px-3 py-1.5 text-xs flex items-center gap-1">
+                {watchLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {watchLinkCopied ? 'Đã copy link' : 'Copy link xem'}
+              </button>
+              <button onClick={() => void handleShareSoloCard()} className="neo-btn bg-white px-3 py-1.5 text-xs flex items-center gap-1">
+                <Share2 className="w-3.5 h-3.5 text-indigo-600" /> {shareDone ? 'Đã xuất ảnh' : 'Share Card'}
+              </button>
+              <button onClick={() => void handleLeaveRoom()} className="neo-btn bg-[#ef4444] text-white px-3 py-1.5 text-xs flex items-center gap-1">
+                <LogOut className="w-3.5 h-3.5" /> Rời xem
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {[room.player1, room.player2].map((p, idx) => (
+              <div key={idx} className="neo-card p-5 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-bold text-zinc-500">Người chơi {idx + 1}</div>
+                  <div className="text-lg font-black">{p ? p.displayName : 'Đang chờ đối thủ...'}</div>
+                  {p && (
+                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 text-[11px] font-bold">
+                      {STATUS_LABELS[p.status] ?? p.status}
+                    </span>
+                  )}
+                </div>
+                <div className="font-mono text-4xl font-black tab-nums">{p ? p.score : '—'}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="neo-card p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-black uppercase text-indigo-600">
+                Scramble Ván {room.currentRound}
+              </div>
+              <div className="font-mono text-sm font-extrabold mt-0.5">{room.currentScramble}</div>
+            </div>
+            <CubeNet2D scramble={room.currentScramble} stickerSize={10} />
+          </div>
+
+          {room.rounds.length > 0 && (
+            <div className="neo-card p-4 space-y-2">
+              <div className="text-xs font-black uppercase text-zinc-500">Diễn biến các ván</div>
+              <div className="space-y-1.5">
+                {room.rounds.map((r) => (
+                  <div key={r.roundNumber} className="neo-card-sm px-3 py-2 flex items-center justify-between text-xs font-mono">
+                    <span className="font-bold text-zinc-500">Ván #{r.roundNumber}</span>
+                    <span className="font-black">
+                      {room.player1.displayName}: {formatSolveDisplay(r.p1EffectiveMs, r.p1Penalty)}
+                    </span>
+                    <span className="font-black">
+                      {room.player2?.displayName ?? 'P2'}: {formatSolveDisplay(r.p2EffectiveMs, r.p2Penalty)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         /* Active 1v1 Battle Arena — Mẫu 04: Esports Broadcast Arena */
@@ -435,6 +586,23 @@ export function SoloBattleView({ user, onRequireLogin }: SoloBattleViewProps) {
           )}
 
           {/* Broadcast Scoreboard Header Bar */}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              onClick={copyWatchLink}
+              className="neo-btn bg-white px-2.5 py-1 text-[11px] flex items-center gap-1"
+              title="Gửi link để bạn bè vào xem live trận đấu"
+            >
+              {watchLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Eye className="w-3.5 h-3.5 text-indigo-600" />}
+              {watchLinkCopied ? 'Đã copy link xem live' : `Link xem live (${room.spectatorCount ?? 0} đang xem)`}
+            </button>
+            <button
+              onClick={() => void handleShareSoloCard()}
+              className="neo-btn bg-white px-2.5 py-1 text-[11px] flex items-center gap-1"
+            >
+              <Share2 className="w-3.5 h-3.5 text-indigo-600" />
+              {shareDone ? 'Đã copy/tải ảnh' : 'Share Card trận'}
+            </button>
+          </div>
           <div className="rounded-2xl border-[2.5px] border-zinc-900 bg-zinc-900 text-white px-3.5 py-3 shadow-[5px_5px_0px_#111827] flex flex-wrap items-center justify-between gap-3">
             {/* Left: Me */}
             <div className="flex items-center gap-2.5 min-w-0">

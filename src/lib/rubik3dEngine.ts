@@ -186,6 +186,7 @@ export class MatteRubik3DController {
       algorithm: string;
       category: CfopCategoryKey;
       fullColor: boolean;
+      startSolved?: boolean;
       tempoScale?: number;
       callbacks?: MatteCubeCallbacks;
     }
@@ -236,9 +237,9 @@ export class MatteRubik3DController {
     this.buildCubies(options.category, options.fullColor);
 
     // Precompute exact snapshots:
-    // Start from solved, apply inverse of algorithm -> snapshot[0]
-    // Then apply moves[0..N-1] -> snapshot[1..N] (ends solved!)
-    this.computeSnapshots();
+    // For alg mode: start from inverse -> ends solved.
+    // For scramble mode (startSolved): start solved -> ends scrambled.
+    this.computeSnapshots(Boolean(options.startSolved));
     this.applyPosition(0);
     this.updateCamera(true);
     this.emitState();
@@ -381,7 +382,7 @@ export class MatteRubik3DController {
     }
   }
 
-  private computeSnapshots() {
+  private computeSnapshots(startSolved = false) {
     // Base solved snapshot (matches buildCubies iteration order)
     let state: CubieTransform[] = [];
     for (let x = -1; x <= 1; x++) {
@@ -392,13 +393,15 @@ export class MatteRubik3DController {
       }
     }
 
-    // Apply inverse moves to get starting unsolved case
-    for (let i = this.moves.length - 1; i >= 0; i--) {
-      const m = this.moves[i];
-      state = applyMoveToSnapshot(state, {
-        ...m,
-        quarterTurns: -m.quarterTurns,
-      });
+    if (!startSolved) {
+      // Apply inverse moves to get starting unsolved case
+      for (let i = this.moves.length - 1; i >= 0; i--) {
+        const m = this.moves[i];
+        state = applyMoveToSnapshot(state, {
+          ...m,
+          quarterTurns: -m.quarterTurns,
+        });
+      }
     }
 
     this.snapshots = [state];

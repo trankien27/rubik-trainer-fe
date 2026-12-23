@@ -32,3 +32,23 @@ export function playBeep(freq = 880, durationMs = 120, count = 1) {
     osc.stop(start + durationMs / 1000);
   }
 }
+
+export function playPbChime() {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 - E5 - G5 - C6
+  notes.forEach((freq, idx) => {
+    const start = ctx.currentTime + idx * 0.085;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.14, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.36);
+  });
+}

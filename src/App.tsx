@@ -10,6 +10,7 @@ import {
 } from './lib/themes';
 import { TimerView } from './components/TimerView';
 import { AuthModal, type LoginRoleMode } from './components/AuthModal';
+import type { CfopCategoryKey } from './data/cfopHandbook';
 
 const LeaderboardView = lazy(() =>
   import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView }))
@@ -108,8 +109,20 @@ function recomputeSolves(solvesDesc: SolveDto[]): { solves: SolveDto[]; stats: S
 }
 
 export default function App() {
-  const [tab, setTab] = useState<'timer' | 'leaderboard' | 'solo' | 'handbook' | 'admin'>('timer');
+  const [initialWatchCode] = useState<string | null>(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get('watch');
+      return code ? code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [tab, setTab] = useState<'timer' | 'leaderboard' | 'solo' | 'handbook' | 'admin'>(() =>
+    initialWatchCode ? 'solo' : 'timer'
+  );
   const [user, setUser] = useState<UserDto | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
+  const [handbookInitialCat, setHandbookInitialCat] = useState<CfopCategoryKey | null>(null);
   const [roleMode, setRoleMode] = useState<LoginRoleMode>(() => {
     try {
       return sessionStorage.getItem(ROLE_MODE_KEY) === 'user' ? 'user' : 'admin';
@@ -388,8 +401,12 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Top Theme-Reactive Navbar */}
-      <header className="app-header sticky top-0 z-30 px-3 md:px-5 py-2.5 md:py-3">
+      {/* Top Theme-Reactive Navbar (fades out cleanly in True Focus Mode) */}
+      <header
+        className={`app-header sticky top-0 z-30 px-3 md:px-5 py-2.5 md:py-3 transition-opacity duration-200 ${
+          focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+      >
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 md:gap-3">
           {/* Brand Logo (Rubik 6-color mini grid) */}
           <div className="flex items-center gap-2.5">
@@ -509,6 +526,12 @@ export default function App() {
             onUpdatePenalty={handleUpdatePenalty}
             onDeleteSolve={handleDeleteSolve}
             isGuest={!user}
+            playerName={user?.displayName ?? 'Cuber'}
+            onFocusModeChange={setFocusMode}
+            onOpenHandbookCategory={(cat) => {
+              setHandbookInitialCat(cat);
+              setTab('handbook');
+            }}
           />
         )}
 
@@ -524,10 +547,16 @@ export default function App() {
           )}
 
           {tab === 'solo' && (
-            <SoloBattleView user={user} onRequireLogin={() => setShowAuth(true)} />
+            <SoloBattleView
+              user={user}
+              onRequireLogin={() => setShowAuth(true)}
+              initialWatchCode={initialWatchCode}
+            />
           )}
 
-          {tab === 'handbook' && <HandbookView user={user} />}
+          {tab === 'handbook' && (
+            <HandbookView user={user} initialCategory={handbookInitialCat} />
+          )}
 
           {tab === 'admin' && isAdmin && user && (
             <AdminDashboardView
@@ -539,8 +568,12 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation */}
-      <nav className="app-mobile-nav md:hidden fixed bottom-0 inset-x-0 z-40 px-2 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
+      {/* Mobile Fixed Bottom Navigation (fades out cleanly in True Focus Mode) */}
+      <nav
+        className={`app-mobile-nav md:hidden fixed bottom-0 inset-x-0 z-40 px-2 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] transition-opacity duration-200 ${
+          focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+      >
         <div className={`grid gap-1.5 max-w-md mx-auto ${isAdmin ? 'grid-cols-5' : 'grid-cols-4'}`}>
           <button
             onClick={() => setTab('timer')}

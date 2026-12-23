@@ -15,6 +15,7 @@ import type { MatteRubik3DController } from '../lib/rubik3dEngine';
 interface Cube3DPreviewProps {
   algorithm: string;
   category: CfopCategoryKey;
+  mode?: 'alg' | 'scramble';
 }
 
 const SPEED_OPTIONS = [
@@ -24,7 +25,8 @@ const SPEED_OPTIONS = [
   { value: 2.5, label: '2.5x' },
 ];
 
-export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
+export function Cube3DPreview({ algorithm, category, mode = 'alg' }: Cube3DPreviewProps) {
+  const isScrambleMode = mode === 'scramble';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const ctrlRef = useRef<MatteRubik3DController | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,7 +37,7 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
   const [totalSteps, setTotalSteps] = useState(0);
   const [tempo, setTempo] = useState<number>(1);
   const tempoRef = useRef<number>(1);
-  const [fullColor, setFullColor] = useState<boolean>(false);
+  const [fullColor, setFullColor] = useState<boolean>(isScrambleMode);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +58,8 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
         const ctrl = new MatteRubik3DController(containerRef.current, {
           algorithm,
           category,
-          fullColor,
+          fullColor: isScrambleMode ? true : fullColor,
+          startSolved: isScrambleMode,
           tempoScale: tempoRef.current,
           callbacks: {
             onStateChange: (s) => {
@@ -85,7 +88,7 @@ export function Cube3DPreview({ algorithm, category }: Cube3DPreviewProps) {
       ctrlRef.current = null;
       if (host) host.innerHTML = '';
     };
-  }, [algorithm, category, fullColor]);
+  }, [algorithm, category, fullColor, isScrambleMode]);
 
   useEffect(() => {
     tempoRef.current = tempo;

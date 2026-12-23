@@ -24,6 +24,7 @@ import { api } from '../lib/api';
 import type { AlgPracticeSolveDto, UserDto } from '../types/api';
 import { AlgPracticeView, type PracticeAttempt, type PracticeStore } from './AlgPracticeView';
 import { Cube3DPreview } from './Cube3DPreview';
+import { LlComboTrainerView } from './LlComboTrainerView';
 
 const LEARNED_STORAGE_KEY = 'rubik_trainer_cfop_learned_v1';
 const PRACTICE_STORAGE_KEY = 'rubik_trainer_alg_practice_v1';
@@ -75,11 +76,12 @@ interface FlatCaseEntry {
 
 interface HandbookViewProps {
   user: UserDto | null;
+  initialCategory?: CfopCategoryKey | null;
 }
 
-export function HandbookView({ user }: HandbookViewProps) {
+export function HandbookView({ user, initialCategory }: HandbookViewProps) {
   const idPrefix = useId();
-  const [activeCat, setActiveCat] = useState<CfopCategoryKey>('oll');
+  const [activeCat, setActiveCat] = useState<CfopCategoryKey>(initialCategory ?? 'oll');
   const [search, setSearch] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'unlearned' | 'learned'>('all');
@@ -91,9 +93,20 @@ export function HandbookView({ user }: HandbookViewProps) {
   const [popupCaseId, setPopupCaseId] = useState<string | null>(null);
   const [popupMode, setPopupMode] = useState<'3d' | '2d'>('3d');
 
-  // Dedicated Practice Mode screen
+  // Dedicated Practice Mode screen & Last Layer Combo Trainer
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [practiceInitialCaseId, setPracticeInitialCaseId] = useState<string | null>(null);
+  const [practiceSmartWeakOnly, setPracticeSmartWeakOnly] = useState(false);
+  const [comboTrainerOpen, setComboTrainerOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialCategory) {
+      setActiveCat(initialCategory);
+      setSelectedGroupId('all');
+      setSearch('');
+      setPracticeOpen(false);
+    }
+  }, [initialCategory]);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const tabRefs = useRef<Record<CfopCategoryKey, HTMLButtonElement | null>>({
@@ -299,8 +312,9 @@ export function HandbookView({ user }: HandbookViewProps) {
     }
   }
 
-  function handleOpenPractice(caseId?: string) {
+  function handleOpenPractice(caseId?: string, smartWeakOnly = false) {
     setPopupCaseId(null);
+    setPracticeSmartWeakOnly(smartWeakOnly);
     setPracticeInitialCaseId(caseId ?? null);
     setPracticeOpen(true);
   }
@@ -315,25 +329,67 @@ export function HandbookView({ user }: HandbookViewProps) {
     return list;
   }, [groups]);
 
+  // Smart Drill: rank top 5 weakest cases (slowest average practice time / DNF / unlearned)
+  const weakestCases = useMemo(() => {
+    const scored = allCasesInCategory.map((entry) => {
+      const attempts = practiceStore[entry.item.id] ?? [];
+      const valid = attempts
+        .map((a) => (a.penalty === 'DNF' ? null : a.penalty === 'PLUS2' ? a.rawMs + 2000 : a.rawMs))
+        .filter((x): x is number => x !== null);
+      const dnfCount = attempts.filter((a) => a.penalty === 'DNF').length;
+      const meanMs = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null;
+      const isLearned = learnedIds.has(entry.item.id);
+      // Higher score = weaker / higher priority to drill
+      const score =
+        (meanMs !== null ? meanMs : isLearned ? 2500 : 4500) +
+        dnfCount * 1500 +
+        (isLearned ? 0 : 1200);
+      return { entry, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 5).map((s) => s.entry);
+  }, [allCasesInCategory, learnedIds, practiceStore]);
+
   const activeLearned = learnedCounts[activeCat];
   const activePct = Math.round((activeLearned / activeMeta.totalCases) * 100);
 
+  if (comboTrainerOpen) {
+    return (
+      <LlComboTrainerView
+        user={user}
+        learnedIds={learnedIds}
+        onBack={() => setComboTrainerOpen(false)}
+      />
+    );
+  }
+
   if (practiceOpen) {
-    const practicePool =
-      flatFilteredCases.length > 0
+    const practicePool = practiceSmartWeakOnly
+      ? weakestCases
+      : flatFilteredCases.length > 0
         ? flatFilteredCases.map((e) => ({ item: e.item, groupTitle: e.groupTitle }))
         : allCasesInCategory;
     return (
       <AlgPracticeView
         user={user}
-        categoryMeta={activeMeta}
+        categoryMeta={
+          practiceSmartWeakOnly
+            ? {
+                ...activeMeta,
+                title: `Smart Drill — 5 ${activeMeta.shortLabel} yếu nhất`,
+              }
+            : activeMeta
+        }
         cases={practicePool}
         initialCaseId={practiceInitialCaseId}
         learnedIds={learnedIds}
         practiceStore={practiceStore}
         onChangeStore={setPracticeStore}
         onToggleLearned={toggleLearned}
-        onBack={() => setPracticeOpen(false)}
+        onBack={() => {
+          setPracticeOpen(false);
+          setPracticeSmartWeakOnly(false);
+        }}
       />
     );
   }
@@ -358,6 +414,23 @@ export function HandbookView({ user }: HandbookViewProps) {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setComboTrainerOpen(true)}
+              className="neo-btn bg-orange-500 text-white px-3 py-1.5 text-xs flex items-center gap-1.5"
+              title="Luyện và phân tích Top cặp combo OLL + PLL chậm nhất"
+            >
+              <Sparkles className="w-4 h-4" /> Combo OLL + PLL
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenPractice(undefined, true)}
+              className="neo-btn px-3 py-1.5 text-xs flex items-center gap-1.5"
+              style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+              title="Tự động lọc 5 công thức chậm nhất / chưa thuộc để luyện liên tục"
+            >
+              <Sparkles className="w-4 h-4" /> Smart Drill (5 yếu nhất)
+            </button>
             <button
               type="button"
               onClick={() => handleOpenPractice()}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RefreshCw,
   Volume2,
@@ -9,11 +9,28 @@ import {
   TrendingUp,
   Grid2x2,
   X,
+  Box,
+  Layers,
+  Sparkles,
+  Share2,
+  Check,
+  Gauge,
+  ArrowRight,
 } from 'lucide-react';
 import { CubeNet2D } from './CubeNet2D';
+import type { CfopCategoryKey } from '../data/cfopHandbook';
+import { playPbChime } from '../lib/sound';
+import {
+  copyShareCardToClipboard,
+  downloadShareCard,
+  type ShareCardPayload,
+} from '../lib/shareCard';
 
 const SolveTrendChart = lazy(() =>
   import('./SolveTrendChart').then((m) => ({ default: m.SolveTrendChart }))
+);
+const Cube3DPreview = lazy(() =>
+  import('./Cube3DPreview').then((m) => ({ default: m.Cube3DPreview }))
 );
 import { useWcaTimer } from '../hooks/useWcaTimer';
 import {
@@ -22,6 +39,13 @@ import {
   formatSolveDisplay,
 } from '../lib/cubeEngine';
 import type { SessionDto, SessionStatsDto, SolveDto, SolvePenalty } from '../types/api';
+
+const CFOP_PHASE_META = [
+  { key: 'cross', label: 'Cross', targetPct: 12, color: '#3b82f6', handbookCat: null as CfopCategoryKey | null },
+  { key: 'f2l', label: 'F2L', targetPct: 50, color: '#10b981', handbookCat: 'f2l' as CfopCategoryKey },
+  { key: 'oll', label: 'OLL', targetPct: 17, color: '#f59e0b', handbookCat: 'oll' as CfopCategoryKey },
+  { key: 'pll', label: 'PLL', targetPct: 21, color: '#8b5cf6', handbookCat: 'pll' as CfopCategoryKey },
+] as const;
 
 interface TimerViewProps {
   sessions: SessionDto[];
@@ -37,6 +61,9 @@ interface TimerViewProps {
   onUpdatePenalty: (solveId: string, penalty: SolvePenalty) => Promise<void>;
   onDeleteSolve: (solveId: string) => Promise<void>;
   isGuest: boolean;
+  playerName?: string;
+  onFocusModeChange?: (focused: boolean) => void;
+  onOpenHandbookCategory?: (category: CfopCategoryKey) => void;
 }
 
 export function TimerView({
@@ -53,12 +80,25 @@ export function TimerView({
   onUpdatePenalty,
   onDeleteSolve,
   isGuest,
+  playerName = 'Cuber',
+  onFocusModeChange,
+  onOpenHandbookCategory,
 }: TimerViewProps) {
   const [inspectionEnabled, setInspectionEnabled] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [cfopSplitEnabled, setCfopSplitEnabled] = useState(false);
+  const [ghostMode, setGhostMode] = useState<'off' | 'ao5' | 'pb'>('ao5');
+  const [cubePreviewMode, setCubePreviewMode] = useState<'2d' | '3d'>('2d');
   const [newSessionName, setNewSessionName] = useState('');
   const [addingSession, setAddingSession] = useState(false);
   const [showMobileCube, setShowMobileCube] = useState(false);
+  const [lastSplitsMs, setLastSplitsMs] = useState<number[] | null>(null);
+  const [pbBanner, setPbBanner] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'downloaded'>('idle');
+
+  const prevBestSingleRef = useRef<number | null>(stats.bestSingleMs);
+  const prevBestAo5Ref = useRef<number | null>(stats.bestAo5Ms);
+  const prevSolveCountRef = useRef<number>(solves.length);
 
   const latestSolve = solves[0] ?? null;
 
@@ -67,18 +107,140 @@ export function TimerView({
     elapsedMs,
     inspectionLeft,
     inspectionPenalty,
+    splitMarksMs,
     handlePressDown,
     handlePressUp,
   } = useWcaTimer({
     inspectionEnabled,
     soundEnabled,
-    onFinish: (rawMs, penalty) => {
+    phaseCount: cfopSplitEnabled ? 4 : 1,
+    onFinish: (rawMs, penalty, splits) => {
+      if (splits && splits.length === 4) {
+        const durations = [
+          splits[0],
+          Math.max(10, splits[1] - splits[0]),
+          Math.max(10, splits[2] - splits[1]),
+          Math.max(10, splits[3] - splits[2]),
+        ];
+        setLastSplitsMs(durations);
+      } else {
+        setLastSplitsMs(null);
+      }
       void onSaveSolve(rawMs, penalty, scramble);
       onNewScramble();
     },
   });
 
-  const isFocusHidden = phase === 'RUNNING' || phase === 'READY';
+  const isFocusHidden = phase === 'RUNNING' || phase === 'READY' || phase === 'HOLDING';
+
+  useEffect(() => {
+    onFocusModeChange?.(isFocusHidden);
+    return () => {
+      onFocusModeChange?.(false);
+    };
+  }, [isFocusHidden, onFocusModeChange]);
+
+  // PB Celebration detector
+  useEffect(() => {
+    const grew = solves.length > prevSolveCountRef.current;
+    if (grew && solves.length >= 2) {
+      const beatSingle =
+        stats.bestSingleMs !== null &&
+        prevBestSingleRef.current !== null &&
+        stats.bestSingleMs < prevBestSingleRef.current;
+      const beatAo5 =
+        stats.bestAo5Ms !== null &&
+        prevBestAo5Ref.current !== null &&
+        stats.bestAo5Ms < prevBestAo5Ref.current;
+
+      if (beatSingle || beatAo5) {
+        const msg =
+          beatSingle && beatAo5
+            ? `KỶ LỤC KÉP! PB Single ${formatMs(stats.bestSingleMs)} & PB Ao5 ${formatMs(stats.bestAo5Ms)}`
+            : beatSingle
+              ? `PHÁ KỶ LỤC PB SINGLE: ${formatMs(stats.bestSingleMs)}!`
+              : `PHÁ KỶ LỤC PB Ao5: ${formatMs(stats.bestAo5Ms)}!`;
+        setPbBanner(msg);
+        if (soundEnabled) playPbChime();
+        const t = window.setTimeout(() => setPbBanner(null), 6500);
+        prevBestSingleRef.current = stats.bestSingleMs;
+        prevBestAo5Ref.current = stats.bestAo5Ms;
+        prevSolveCountRef.current = solves.length;
+        return () => window.clearTimeout(t);
+      }
+    }
+    prevBestSingleRef.current = stats.bestSingleMs;
+    prevBestAo5Ref.current = stats.bestAo5Ms;
+    prevSolveCountRef.current = solves.length;
+  }, [solves.length, soundEnabled, stats.bestAo5Ms, stats.bestSingleMs]);
+
+  const ghostTargetMs =
+    ghostMode === 'pb'
+      ? stats.bestSingleMs
+      : ghostMode === 'ao5'
+        ? stats.currentAo5Ms ?? stats.meanMs
+        : null;
+  const ghostRatio =
+    phase === 'RUNNING' && ghostTargetMs && ghostTargetMs > 0
+      ? elapsedMs / ghostTargetMs
+      : 0;
+  const ghostBarColor =
+    ghostRatio < 0.85 ? '#10b981' : ghostRatio <= 1 ? '#f59e0b' : '#ef4444';
+
+  const cfopDiagnosis = useMemo(() => {
+    if (!lastSplitsMs || lastSplitsMs.length !== 4) return null;
+    const total = lastSplitsMs.reduce((a, b) => a + b, 0);
+    if (total <= 0) return null;
+    const items = CFOP_PHASE_META.map((meta, idx) => {
+      const ms = lastSplitsMs[idx];
+      const pct = Math.round((ms / total) * 100);
+      return { ...meta, ms, pct, excess: pct - meta.targetPct };
+    });
+    const bottleneck = [...items]
+      .filter((x) => x.handbookCat !== null)
+      .sort((a, b) => b.excess - a.excess)[0];
+    return { items, bottleneck, total };
+  }, [lastSplitsMs]);
+
+  function buildSharePayload(): ShareCardPayload | null {
+    if (!latestSolve) return null;
+    const trendMs = [...solves]
+      .reverse()
+      .map((s) => s.effectiveMs)
+      .filter((x): x is number => x !== null)
+      .slice(-15);
+    return {
+      title: 'WCA 3x3x3 Speedcubing Session',
+      badge: pbBanner ? 'NEW PERSONAL BEST' : 'RUBIKTRAINER SOLVE',
+      headline: formatSolveDisplay(latestSolve.effectiveMs, latestSolve.penalty),
+      subtitle: pbBanner ?? (stats.currentAo5Ms ? `Current Ao5: ${formatMs(stats.currentAo5Ms)}` : undefined),
+      scramble: latestSolve.scramble,
+      playerName,
+      stats: [
+        { label: 'Best Single', value: formatMs(stats.bestSingleMs) },
+        { label: 'Current Ao5', value: formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf) },
+        { label: 'Best Ao5', value: formatMs(stats.bestAo5Ms) },
+        { label: 'Ao12', value: formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf) },
+      ],
+      trendMs,
+    };
+  }
+
+  async function handleShare(action: 'download' | 'copy') {
+    const payload = buildSharePayload();
+    if (!payload) return;
+    if (action === 'copy') {
+      const ok = await copyShareCardToClipboard(payload);
+      if (ok) {
+        setShareStatus('copied');
+        window.setTimeout(() => setShareStatus('idle'), 2000);
+        return;
+      }
+    }
+    await downloadShareCard(payload, `rubiktrainer-${Date.now()}.png`);
+    setShareStatus('downloaded');
+    window.setTimeout(() => setShareStatus('idle'), 2000);
+  }
 
   const timerColor =
     phase === 'HOLDING'
@@ -221,7 +383,9 @@ export function TimerView({
               if ((e.target as HTMLElement).closest('button')) return;
               handlePressUp();
             }}
-            className="neo-card p-4 sm:p-6 md:p-10 flex flex-col items-center justify-between min-h-[260px] sm:min-h-[300px] md:min-h-[340px] select-none touch-none cursor-pointer relative overflow-hidden"
+            className={`neo-card p-4 sm:p-6 md:p-10 flex flex-col items-center justify-between min-h-[260px] sm:min-h-[300px] md:min-h-[340px] select-none touch-none cursor-pointer relative overflow-hidden ${
+              pbBanner ? 'rt-pb-celebrate ring-2 ring-emerald-400' : ''
+            }`}
           >
             {/* Top Controls inside Timer Card (Desktop only; mobile uses compact bar above) */}
             <div
@@ -229,7 +393,7 @@ export function TimerView({
                 isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   onClick={() => setInspectionEnabled((v) => !v)}
                   className={`neo-btn px-2.5 py-1 text-xs flex items-center gap-1 ${
@@ -237,7 +401,29 @@ export function TimerView({
                   }`}
                 >
                   <TimerIcon className="w-3.5 h-3.5" />
-                  Inspection 15s: {inspectionEnabled ? 'BẬT' : 'TẮT'}
+                  15s: {inspectionEnabled ? 'BẬT' : 'TẮT'}
+                </button>
+                <button
+                  onClick={() => setCfopSplitEnabled((v) => !v)}
+                  className={`neo-btn px-2.5 py-1 text-xs flex items-center gap-1 ${
+                    cfopSplitEnabled ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
+                  }`}
+                  title="Tách thời gian 4 pha Cross → F2L → OLL → PLL"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  CFOP 4 Pha: {cfopSplitEnabled ? 'BẬT' : 'TẮT'}
+                </button>
+                <button
+                  onClick={() =>
+                    setGhostMode((m) => (m === 'ao5' ? 'pb' : m === 'pb' ? 'off' : 'ao5'))
+                  }
+                  className={`neo-btn px-2.5 py-1 text-xs flex items-center gap-1 ${
+                    ghostMode !== 'off' ? 'bg-sky-500/15 text-sky-700' : 'bg-white text-zinc-600'
+                  }`}
+                  title="Thanh Ghost đua với Ao5 hoặc PB"
+                >
+                  <Gauge className="w-3.5 h-3.5" />
+                  Ghost: {ghostMode === 'off' ? 'TẮT' : ghostMode.toUpperCase()}
                 </button>
                 <button
                   onClick={() => setSoundEnabled((v) => !v)}
@@ -249,18 +435,69 @@ export function TimerView({
               </div>
               {isGuest && (
                 <span className="px-2.5 py-1 rounded-lg bg-[#fef08a] border-2 border-zinc-900 text-xs font-bold">
-                  Chế độ Khách (Lưu tạm trên máy)
+                  Chế độ Khách
                 </span>
               )}
             </div>
 
+            {pbBanner && !isFocusHidden && (
+              <div className="mt-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 text-xs font-black flex items-center gap-1.5 animate-bounce">
+                <Sparkles className="w-3.5 h-3.5" /> {pbBanner}
+              </div>
+            )}
+
             {/* Big Tabular Display */}
-            <div className="py-5 md:py-8 text-center flex-1 flex flex-col items-center justify-center">
+            <div className="py-5 md:py-7 text-center flex-1 flex flex-col items-center justify-center w-full">
+              {cfopSplitEnabled && phase === 'RUNNING' && (
+                <div className="mb-2 flex items-center gap-1.5">
+                  {CFOP_PHASE_META.map((p, idx) => {
+                    const active = splitMarksMs.length === idx;
+                    const done = splitMarksMs.length > idx;
+                    return (
+                      <span
+                        key={p.key}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-black transition-all ${
+                          active
+                            ? 'bg-indigo-600 text-white scale-105'
+                            : done
+                              ? 'bg-emerald-500/20 text-emerald-700'
+                              : 'bg-zinc-200/70 text-zinc-500'
+                        }`}
+                      >
+                        {p.label}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
               <div
                 className={`app-timer-glow text-7xl sm:text-8xl md:text-9xl font-mono font-black tab-nums leading-none transition-colors ${timerColor}`}
               >
                 {mainDisplay}
               </div>
+
+              {/* Ghost Race Bar */}
+              {phase === 'RUNNING' && ghostTargetMs && ghostTargetMs > 0 && (
+                <div className="w-full max-w-sm mt-4 space-y-1">
+                  <div className="h-1.5 w-full rounded-full bg-zinc-200/80 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-75"
+                      style={{
+                        width: `${Math.min(100, ghostRatio * 100)}%`,
+                        backgroundColor: ghostBarColor,
+                      }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-[10px] font-mono font-bold text-zinc-500">
+                    <span>Ghost {ghostMode.toUpperCase()}: {formatMs(ghostTargetMs)}</span>
+                    <span style={{ color: ghostBarColor }}>
+                      {ghostRatio <= 1 ? 'Đang vượt tiến độ' : `+${formatMs(elapsedMs - ghostTargetMs)}`}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <p className="text-[11px] md:text-sm font-bold text-zinc-600 mt-3 md:mt-4 px-2">
                 {phase === 'IDLE' &&
                   (inspectionEnabled
@@ -269,7 +506,10 @@ export function TimerView({
                 {phase === 'INSPECTING' && 'Đang quan sát! Giữ 0.3s để bắt đầu giải'}
                 {phase === 'HOLDING' && 'Tiếp tục giữ...'}
                 {phase === 'READY' && 'SẴN SÀNG! Thả tay để bắt đầu'}
-                {phase === 'RUNNING' && 'Đang giải — Chạm bất kỳ để dừng'}
+                {phase === 'RUNNING' &&
+                  (cfopSplitEnabled && splitMarksMs.length < 3
+                    ? `Chạm / Space để chốt pha ${CFOP_PHASE_META[splitMarksMs.length].label} (${splitMarksMs.length + 1}/4)`
+                    : 'Đang giải — Chạm bất kỳ để dừng')}
               </p>
             </div>
 
@@ -311,12 +551,80 @@ export function TimerView({
                   >
                     <Trash2 className="w-3.5 h-3.5" /> Xóa
                   </button>
+                  <button
+                    onClick={() => void handleShare('copy')}
+                    className="neo-btn bg-white px-3 py-1.5 md:py-1 text-xs flex items-center gap-1"
+                    title="Copy ảnh thẻ thành tích (PNG) vào clipboard"
+                  >
+                    {shareStatus !== 'idle' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        {shareStatus === 'copied' ? 'Đã copy ảnh' : 'Đã tải PNG'}
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="w-3.5 h-3.5 text-indigo-600" /> Share Card
+                      </>
+                    )}
+                  </button>
                 </>
               ) : (
                 <span className="text-xs font-bold text-zinc-500">Chưa có lượt giải nào trong session này</span>
               )}
             </div>
           </div>
+
+          {/* CFOP 4-Phase Diagnosis Card */}
+          {cfopDiagnosis && !isFocusHidden && (
+            <div className="neo-card p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-black">
+                  <Layers className="w-4 h-4 text-indigo-600" />
+                  Phân tích 4 pha CFOP lượt vừa rồi
+                </div>
+                {cfopDiagnosis.bottleneck && onOpenHandbookCategory && (
+                  <button
+                    onClick={() => onOpenHandbookCategory(cfopDiagnosis.bottleneck.handbookCat!)}
+                    className="neo-btn px-2.5 py-1 text-[11px] flex items-center gap-1"
+                    style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+                  >
+                    Luyện {cfopDiagnosis.bottleneck.label} ngay <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="h-3 w-full rounded-full overflow-hidden flex bg-zinc-200/70">
+                {cfopDiagnosis.items.map((item) => (
+                  <div
+                    key={item.key}
+                    style={{ width: `${Math.max(4, item.pct)}%`, backgroundColor: item.color }}
+                    title={`${item.label}: ${formatMs(item.ms)} (${item.pct}%)`}
+                  />
+                ))}
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 text-center">
+                {cfopDiagnosis.items.map((item) => (
+                  <div key={item.key} className="neo-card-sm p-1.5">
+                    <div className="text-[10px] font-black" style={{ color: item.color }}>
+                      {item.label}
+                    </div>
+                    <div className="font-mono text-xs font-black tab-nums">{formatMs(item.ms)}</div>
+                    <div className="text-[10px] text-zinc-500">
+                      {item.pct}% (mục tiêu {item.targetPct}%)
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {cfopDiagnosis.bottleneck && (
+                <p className="text-[11px] font-semibold text-zinc-600">
+                  Điểm nghẽn lớn nhất: <span className="font-black">{cfopDiagnosis.bottleneck.label}</span> chiếm{' '}
+                  <span className="font-mono font-black">{cfopDiagnosis.bottleneck.pct}%</span> tổng thời gian (mục tiêu ~{cfopDiagnosis.bottleneck.targetPct}%).
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Mobile 3-Pill Stats Strip (Visible immediately below timer without scrolling) */}
           <div
@@ -418,13 +726,46 @@ export function TimerView({
             </div>
           </div>
 
-          {/* 2D Scramble Preview Card (Desktop inline; mobile opens via 2D button) */}
+          {/* 2D / 3D Step-by-Step Scramble Preview Card */}
           <div className="hidden lg:flex neo-card p-3.5 flex-col items-center">
             <div className="w-full flex items-center justify-between mb-2">
-              <span className="text-xs font-black uppercase tracking-wide">Mô phỏng 2D Scramble</span>
-              <span className="text-[11px] font-bold text-zinc-500">Trắng trên • Xanh lá trước</span>
+              <span className="text-xs font-black uppercase tracking-wide">
+                {cubePreviewMode === '2d' ? 'Mô phỏng 2D Scramble' : 'Tua bước 3D Scramble'}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCubePreviewMode('2d')}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-black cursor-pointer ${
+                    cubePreviewMode === '2d' ? 'bg-indigo-600 text-white' : 'bg-zinc-200/70 text-zinc-600'
+                  }`}
+                >
+                  2D
+                </button>
+                <button
+                  onClick={() => setCubePreviewMode('3d')}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-black flex items-center gap-0.5 cursor-pointer ${
+                    cubePreviewMode === '3d' ? 'bg-indigo-600 text-white' : 'bg-zinc-200/70 text-zinc-600'
+                  }`}
+                >
+                  <Box className="w-3 h-3" /> 3D
+                </button>
+              </div>
             </div>
-            <CubeNet2D scramble={scramble} stickerSize={15} />
+            {cubePreviewMode === '2d' ? (
+              <CubeNet2D scramble={scramble} stickerSize={15} />
+            ) : (
+              <div className="w-full">
+                <Suspense
+                  fallback={
+                    <div className="h-[248px] flex items-center justify-center text-xs font-bold text-zinc-500">
+                      Đang tải khối 3D...
+                    </div>
+                  }
+                >
+                  <Cube3DPreview algorithm={scramble} category="pll" mode="scramble" />
+                </Suspense>
+              </div>
+            )}
           </div>
 
           {/* Session Selector & Solve History */}

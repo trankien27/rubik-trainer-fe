@@ -127,6 +127,7 @@ export interface SoloRoomSnapshot {
   p1Ao5Ms: number | null;
   p2Ao5Ms: number | null;
   rounds: SoloRoundRecord[];
+  spectatorCount?: number;
 }
 
 export interface MatchHistoryDto {
@@ -222,4 +223,45 @@ export interface AlgPracticeStateResponse {
 export interface ThemeSettingDto {
   theme: string;
   updatedAt: string | null;
+}
+
+export interface DailySolveItemDto {
+  rawMs: number;
+  penalty: SolvePenalty;
+  effectiveMs: number | null;
+}
+
+export interface DailyLeaderboardEntryDto {
+  rank: number;
+  userId: string;
+  username: string;
+  displayName: string;
+  ao5Ms: number | null;
+  ao5Dnf: boolean;
+  bestSingleMs: number | null;
+  submittedAt: string;
+}
+
+export interface DailyChallengeStateDto {
+  dateKey: string;
+  scrambles: string[];
+  myEntry: DailyLeaderboardEntryDto | null;
+  mySolves: DailySolveItemDto[] | null;
+  leaderboard: DailyLeaderboardEntryDto[];
+}
+
+export interface LlComboSolveDto {
+  id: string;
+  ollCaseId: string;
+  pllCaseId: string;
+  setupScramble: string;
+  rawMs: number;
+  inspectionMs: number | null;
+  penalty: SolvePenalty;
+  effectiveMs: number | null;
+  createdAt: string;
+}
+
+export interface LlComboStateResponse {
+  solves: LlComboSolveDto[];
 }

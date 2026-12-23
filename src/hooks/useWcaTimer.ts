@@ -8,17 +8,25 @@ interface UseWcaTimerOptions {
   inspectionEnabled: boolean;
   soundEnabled: boolean;
   disabled?: boolean;
+  phaseCount?: number; // 1 = standard WCA, 4 = CFOP splits (Cross/F2L/OLL/PLL)
   onPhaseChange?: (phase: TimerPhase) => void;
-  onFinish: (rawMs: number, penalty: SolvePenalty) => void;
+  onFinish: (
+    rawMs: number,
+    penalty: SolvePenalty,
+    splitMarksMs?: number[],
+    inspectionUsedMs?: number | null
+  ) => void;
 }
 
 const HOLD_DELAY_MS = 300;
 const POST_STOP_LOCK_MS = 400;
+const SPLIT_DEBOUNCE_MS = 160;
 
 export function useWcaTimer({
   inspectionEnabled,
   soundEnabled,
   disabled = false,
+  phaseCount = 1,
   onPhaseChange,
   onFinish,
 }: UseWcaTimerOptions) {
@@ -26,14 +34,18 @@ export function useWcaTimer({
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [inspectionLeft, setInspectionLeft] = useState<number>(15);
   const [inspectionPenalty, setInspectionPenalty] = useState<SolvePenalty>('OK');
+  const [splitMarksMs, setSplitMarksMs] = useState<number[]>([]);
 
   const phaseRef = useRef<TimerPhase>('IDLE');
   const startTimeRef = useRef<number>(0);
   const lastStopTimeRef = useRef<number>(0);
+  const lastSplitTimeRef = useRef<number>(0);
+  const splitMarksRef = useRef<number[]>([]);
   const holdTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const inspectIntervalRef = useRef<number | null>(null);
   const inspectStartRef = useRef<number>(0);
+  const inspectionUsedMsRef = useRef<number | null>(null);
   const inspectionPenaltyRef = useRef<SolvePenalty>('OK');
   const beep8Ref = useRef(false);
   const beep12Ref = useRef(false);
@@ -107,18 +119,34 @@ export function useWcaTimer({
       rafRef.current = null;
     }
     const finalMs = Math.max(10, Math.round(performance.now() - startTimeRef.current));
+    const finalSplits =
+      phaseCount > 1 ? [...splitMarksRef.current, finalMs] : undefined;
     setElapsedMs(finalMs);
+    if (finalSplits) {
+      splitMarksRef.current = finalSplits;
+      setSplitMarksMs(finalSplits);
+    }
     lastStopTimeRef.current = performance.now();
     if (soundEnabled) playBeep(520, 80, 1);
     updatePhase('IDLE');
-    onFinish(finalMs, inspectionPenaltyRef.current);
+    onFinish(finalMs, inspectionPenaltyRef.current, finalSplits, inspectionUsedMsRef.current);
+    inspectionUsedMsRef.current = null;
     inspectionPenaltyRef.current = 'OK';
     setInspectionPenalty('OK');
-  }, [onFinish, soundEnabled, updatePhase]);
+  }, [onFinish, phaseCount, soundEnabled, updatePhase]);
 
   const startRunning = useCallback(() => {
+    const usedInsp =
+      inspectStartRef.current > 0
+        ? Math.max(0, Math.round(performance.now() - inspectStartRef.current))
+        : null;
+    inspectionUsedMsRef.current = usedInsp;
+    inspectStartRef.current = 0;
     clearInspection();
     startTimeRef.current = performance.now();
+    lastSplitTimeRef.current = startTimeRef.current;
+    splitMarksRef.current = [];
+    setSplitMarksMs([]);
     setElapsedMs(0);
     updatePhase('RUNNING');
 
@@ -135,6 +163,16 @@ export function useWcaTimer({
     const now = performance.now();
 
     if (phaseRef.current === 'RUNNING') {
+      if (phaseCount > 1 && splitMarksRef.current.length + 1 < phaseCount) {
+        if (now - lastSplitTimeRef.current < SPLIT_DEBOUNCE_MS) return;
+        lastSplitTimeRef.current = now;
+        const mark = Math.max(10, Math.round(now - startTimeRef.current));
+        const nextMarks = [...splitMarksRef.current, mark];
+        splitMarksRef.current = nextMarks;
+        setSplitMarksMs(nextMarks);
+        if (soundEnabled) playBeep(660 + nextMarks.length * 90, 45, 1);
+        return;
+      }
       stopTimer();
       return;
     }
@@ -214,7 +252,7 @@ export function useWcaTimer({
 
       if (phaseRef.current === 'RUNNING') {
         e.preventDefault();
-        stopTimer();
+        if (!e.repeat) handlePressDown();
         return;
       }
 
@@ -253,6 +291,7 @@ export function useWcaTimer({
     elapsedMs,
     inspectionLeft,
     inspectionPenalty,
+    splitMarksMs,
     handlePressDown,
     handlePressUp,
     cancelAll,
