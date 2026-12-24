@@ -20,6 +20,7 @@ import {
   SlidersHorizontal,
   History,
   Calendar,
+  EyeOff,
 } from 'lucide-react';
 import { CubeNet2D } from './CubeNet2D';
 import { OllPllTagModal } from './OllPllTagModal';
@@ -102,7 +103,26 @@ export function TimerView({
   const [inspectionEnabled, setInspectionEnabled] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [cfopSplitEnabled, setCfopSplitEnabled] = useState(false);
+  const [hideTimeWhileSolving, setHideTimeWhileSolving] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('rubik_trainer_hide_time') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [ghostMode, setGhostMode] = useState<'off' | 'ao5' | 'pb'>('ao5');
+
+  function toggleHideTime() {
+    setHideTimeWhileSolving((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('rubik_trainer_hide_time', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cubePreviewMode, setCubePreviewMode] = useState<'2d' | '3d'>('2d');
   const [newSessionName, setNewSessionName] = useState('');
@@ -236,6 +256,9 @@ export function TimerView({
       if (inspectionPenalty === 'PLUS2') return '+2';
       return `${Math.max(0, inspectionLeft)}`;
     }
+    if (phase === 'RUNNING' && hideTimeWhileSolving) {
+      return 'Đang giải';
+    }
     if (phase === 'RUNNING' || phase === 'HOLDING' || phase === 'READY') {
       return formatMs(phase === 'READY' || phase === 'HOLDING' ? 0 : elapsedMs);
     }
@@ -243,7 +266,7 @@ export function TimerView({
       return formatSolveDisplay(latestSolve.effectiveMs, latestSolve.penalty);
     }
     return '0.00';
-  }, [elapsedMs, inspectionLeft, inspectionPenalty, latestSolve, phase]);
+  }, [elapsedMs, hideTimeWhileSolving, inspectionLeft, inspectionPenalty, latestSolve, phase]);
 
   const chartData = useMemo(() => {
     const asc = [...solves].reverse().slice(-30);
@@ -430,6 +453,11 @@ export function TimerView({
                     Đua mốc: {ghostMode.toUpperCase()}
                   </span>
                 )}
+                {hideTimeWhileSolving && (
+                  <span className="px-2 py-0.5 rounded-full bg-zinc-500/10 flex items-center gap-1">
+                    <EyeOff className="w-3 h-3" /> Ẩn giờ
+                  </span>
+                )}
                 {isGuest && (
                   <span className="px-2 py-0.5 rounded-full bg-zinc-500/10">Chế độ Khách</span>
                 )}
@@ -503,6 +531,28 @@ export function TimerView({
                         <span
                           className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
                             cfopSplitEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Switch: Hide time while solving */}
+                    <div className="flex items-center justify-between gap-3 py-0.5">
+                      <span className="flex items-center gap-2 text-xs font-bold">
+                        <EyeOff className="w-3.5 h-3.5 text-zinc-500" /> Ẩn giờ khi giải
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={hideTimeWhileSolving}
+                        onClick={toggleHideTime}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          hideTimeWhileSolving ? 'bg-indigo-600' : 'bg-zinc-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                            hideTimeWhileSolving ? 'translate-x-6' : 'translate-x-1'
                           }`}
                         />
                       </button>
@@ -605,12 +655,16 @@ export function TimerView({
               )}
 
               <div
-                className={`app-timer-glow text-7xl sm:text-8xl md:text-9xl font-mono font-black tab-nums leading-none transition-colors ${timerColor}`}
+                className={`app-timer-glow font-black leading-none transition-colors ${timerColor} ${
+                  phase === 'RUNNING' && hideTimeWhileSolving
+                    ? 'text-4xl sm:text-5xl md:text-6xl tracking-tight text-zinc-400 animate-pulse'
+                    : 'text-7xl sm:text-8xl md:text-9xl font-mono tab-nums'
+                }`}
               >
                 {mainDisplay}
               </div>
 
-              {phase === 'RUNNING' && ghostTargetMs && ghostTargetMs > 0 && (
+              {phase === 'RUNNING' && !hideTimeWhileSolving && ghostTargetMs && ghostTargetMs > 0 && (
                 <div className="w-full max-w-sm mt-5 space-y-1">
                   <div className="h-1.5 w-full rounded-full bg-zinc-500/15 overflow-hidden">
                     <div
