@@ -51,6 +51,46 @@ export function setAuthTokens(token: string, refreshToken?: string | null) {
 export function clearAuthTokens() {
   setStoredToken(null);
   setStoredRefreshToken(null);
+  clearApiCache();
+}
+
+// Lightweight client-side TTL cache for frequently loaded GET endpoints
+const responseCache = new Map<string, { expiresAt: number; data: unknown }>();
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+export function clearApiCache(prefix?: string) {
+  if (!prefix) {
+    responseCache.clear();
+    return;
+  }
+  for (const key of responseCache.keys()) {
+    if (key.startsWith(prefix)) responseCache.delete(key);
+  }
+}
+
+async function cachedGet<T>(key: string, ttlMs: number, fetcher: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = responseCache.get(key);
+  if (hit && hit.expiresAt > now) {
+    return hit.data as T;
+  }
+
+  const pending = inFlightGets.get(key);
+  if (pending) {
+    return pending as Promise<T>;
+  }
+
+  const p = fetcher()
+    .then((data) => {
+      responseCache.set(key, { expiresAt: Date.now() + ttlMs, data });
+      return data;
+    })
+    .finally(() => {
+      inFlightGets.delete(key);
+    });
+
+  inFlightGets.set(key, p);
+  return p;
 }
 
 function isJwtExpiringSoon(token: string, bufferSec = 120): boolean {
@@ -176,19 +216,29 @@ export const api = {
   me: () => request<UserDto>('/api/auth/me'),
 
   // Sessions
-  getSessions: () => request<SessionDto[]>('/api/sessions'),
-  createSession: (name: string, eventType = '333') =>
-    request<SessionDto>('/api/sessions', { method: 'POST', body: JSON.stringify({ name, eventType }) }),
-  renameSession: (id: string, name: string) =>
-    request<SessionDto>(`/api/sessions/${id}`, { method: 'PUT', body: JSON.stringify({ name }) }),
-  deleteSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: 'DELETE' }),
+  getSessions: () => cachedGet('sessions', 60_000, () => request<SessionDto[]>('/api/sessions')),
+  createSession: async (name: string, eventType = '333') => {
+    const res = await request<SessionDto>('/api/sessions', { method: 'POST', body: JSON.stringify({ name, eventType }) });
+    clearApiCache('sessions');
+    return res;
+  },
+  renameSession: async (id: string, name: string) => {
+    const res = await request<SessionDto>(`/api/sessions/${id}`, { method: 'PUT', body: JSON.stringify({ name }) });
+    clearApiCache('sessions');
+    return res;
+  },
+  deleteSession: async (id: string) => {
+    await request<void>(`/api/sessions/${id}`, { method: 'DELETE' });
+    clearApiCache('sessions');
+    clearApiCache('lb:');
+  },
 
   // Solves
   getSessionSolves: (sessionId: string) =>
     request<SessionSolvesResponse>(`/api/solves/session/${sessionId}`),
   getRecentSolves: (take = 300) =>
-    request<SolveDto[]>(`/api/solves/recent?take=${take}`),
-  createSolve: (body: {
+    cachedGet(`solves:recent:${take}`, 45_000, () => request<SolveDto[]>(`/api/solves/recent?take=${take}`)),
+  createSolve: async (body: {
     sessionId: string;
     rawMs: number;
     penalty: SolvePenalty;
@@ -197,8 +247,14 @@ export const api = {
     inspectionMs?: number | null;
     ollCaseId?: string | null;
     pllCaseId?: string | null;
-  }) => request<SolveDto>('/api/solves', { method: 'POST', body: JSON.stringify(body) }),
-  updateSolve: (
+  }) => {
+    const res = await request<SolveDto>('/api/solves', { method: 'POST', body: JSON.stringify(body) });
+    clearApiCache('lb:');
+    clearApiCache('solves:recent');
+    clearApiCache('sessions');
+    return res;
+  },
+  updateSolve: async (
     id: string,
     body: {
       penalty: SolvePenalty;
@@ -206,17 +262,34 @@ export const api = {
       ollCaseId?: string | null;
       pllCaseId?: string | null;
     }
-  ) => request<SolveDto>(`/api/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteSolve: (id: string) => request<void>(`/api/solves/${id}`, { method: 'DELETE' }),
+  ) => {
+    const res = await request<SolveDto>(`/api/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+    clearApiCache('lb:');
+    clearApiCache('solves:recent');
+    return res;
+  },
+  deleteSolve: async (id: string) => {
+    await request<void>(`/api/solves/${id}`, { method: 'DELETE' });
+    clearApiCache('lb:');
+    clearApiCache('solves:recent');
+    clearApiCache('sessions');
+  },
 
-  // Leaderboards
+  // Leaderboards (Cached 45s client-side + 60s server-side)
   getPersonalLeaderboard: (eventType = '333') =>
-    request<PersonalLeaderboardDto>(`/api/leaderboard/personal?eventType=${eventType}`),
+    cachedGet(`lb:personal:${eventType}`, 45_000, () =>
+      request<PersonalLeaderboardDto>(`/api/leaderboard/personal?eventType=${eventType}`)
+    ),
   getGlobalLeaderboard: (metric: 'single' | 'ao5' | 'ao12', eventType = '333') =>
-    request<GlobalLeaderboardEntryDto[]>(`/api/leaderboard/global?metric=${metric}&eventType=${eventType}`),
+    cachedGet(`lb:global:${eventType}:${metric}`, 45_000, () =>
+      request<GlobalLeaderboardEntryDto[]>(
+        `/api/leaderboard/global?metric=${metric}&eventType=${eventType}`
+      )
+    ),
 
   // Solo Match History
-  getMatchHistory: () => request<MatchHistoryDto[]>('/api/matches/history'),
+  getMatchHistory: () =>
+    cachedGet('matches:history', 30_000, () => request<MatchHistoryDto[]>('/api/matches/history')),
 
   // Admin
   getAdminDashboard: (search?: string) =>
@@ -260,33 +333,52 @@ export const api = {
   resetAlgCategoryLearned: (category: 'f2l' | 'oll' | 'pll') =>
     request<void>(`/api/alg-practice/learned/category/${category}`, { method: 'DELETE' }),
 
-  // Global UI Theme Settings
-  getActiveTheme: () => request<ThemeSettingDto>('/api/settings/theme'),
-  adminUpdateTheme: (theme: string) =>
-    request<ThemeSettingDto>('/api/admin/theme', {
+  // Global UI Theme Settings (Cached 5 min)
+  getActiveTheme: () =>
+    cachedGet('settings:theme', 300_000, () => request<ThemeSettingDto>('/api/settings/theme')),
+  adminUpdateTheme: async (theme: string) => {
+    const res = await request<ThemeSettingDto>('/api/admin/theme', {
       method: 'PUT',
       body: JSON.stringify({ theme }),
-    }),
+    });
+    clearApiCache('settings:theme');
+    return res;
+  },
 
-  // Daily Ao5 Challenge
-  getDailyChallenge: () => request<DailyChallengeStateDto>('/api/daily'),
-  submitDailyChallenge: (solves: DailySolveItemDto[]) =>
-    request<DailyChallengeStateDto>('/api/daily/submit', {
+  // Daily Ao5 Challenge (Cached 30s)
+  getDailyChallenge: () =>
+    cachedGet('daily:today', 30_000, () => request<DailyChallengeStateDto>('/api/daily')),
+  submitDailyChallenge: async (solves: DailySolveItemDto[]) => {
+    const res = await request<DailyChallengeStateDto>('/api/daily/submit', {
       method: 'POST',
       body: JSON.stringify({ solves }),
-    }),
+    });
+    clearApiCache('daily:');
+    return res;
+  },
 
-  // Last Layer (OLL + PLL) Combo Trainer & Analytics
-  getLlComboState: () => request<LlComboStateResponse>('/api/ll-combos/state'),
-  createLlComboSolve: (body: {
+  // Last Layer (OLL + PLL) Combo Trainer & Analytics (Cached 45s)
+  getLlComboState: () =>
+    cachedGet('ll:state', 45_000, () => request<LlComboStateResponse>('/api/ll-combos/state')),
+  createLlComboSolve: async (body: {
     ollCaseId: string;
     pllCaseId: string;
     setupScramble: string;
     rawMs: number;
     inspectionMs?: number | null;
     penalty: SolvePenalty;
-  }) => request<LlComboSolveDto>('/api/ll-combos/solves', { method: 'POST', body: JSON.stringify(body) }),
-  updateLlComboSolve: (id: string, body: { penalty: SolvePenalty }) =>
-    request<LlComboSolveDto>(`/api/ll-combos/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteLlComboSolve: (id: string) => request<void>(`/api/ll-combos/solves/${id}`, { method: 'DELETE' }),
+  }) => {
+    const res = await request<LlComboSolveDto>('/api/ll-combos/solves', { method: 'POST', body: JSON.stringify(body) });
+    clearApiCache('ll:');
+    return res;
+  },
+  updateLlComboSolve: async (id: string, body: { penalty: SolvePenalty }) => {
+    const res = await request<LlComboSolveDto>(`/api/ll-combos/solves/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+    clearApiCache('ll:');
+    return res;
+  },
+  deleteLlComboSolve: async (id: string) => {
+    await request<void>(`/api/ll-combos/solves/${id}`, { method: 'DELETE' });
+    clearApiCache('ll:');
+  },
 };
