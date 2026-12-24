@@ -182,6 +182,14 @@ export interface AdminResetPasswordResponse {
   temporaryPassword: string;
 }
 
+export interface AdminSqlResponse {
+  columns: string[];
+  rows: Array<Array<string | null>>;
+  affectedRows: number;
+  truncated: boolean;
+  elapsedMs: number;
+}
+
 export interface AdminUserSessionSummaryDto {
   id: string;
   name: string;

@@ -1,6 +1,7 @@
 import type {
   AdminDashboardDto,
   AdminResetPasswordResponse,
+  AdminSqlResponse,
   AdminUserAchievementsDto,
   AdminUserDto,
   AlgPracticeSolveDto,
@@ -310,6 +311,14 @@ export const api = {
     }),
   adminDeleteSolve: (solveId: string) =>
     request<void>(`/api/admin/solves/${solveId}`, { method: 'DELETE' }),
+  adminExecuteSql: async (sql: string) => {
+    const res = await request<AdminSqlResponse>('/api/admin/sql', {
+      method: 'POST',
+      body: JSON.stringify({ sql }),
+    });
+    clearApiCache();
+    return res;
+  },
 
   // CFOP Algorithm Practice & Learned Progress
   getAlgPracticeState: () => request<AlgPracticeStateResponse>('/api/alg-practice/state'),

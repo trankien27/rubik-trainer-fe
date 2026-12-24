@@ -14,6 +14,8 @@ import {
   RefreshCw,
   Palette,
   Sparkles,
+  Terminal,
+  Play,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
@@ -22,10 +24,30 @@ import {
   USER_ROLE,
   type AdminDashboardDto,
   type AdminResetPasswordResponse,
+  type AdminSqlResponse,
   type AdminUserAchievementsDto,
   type AdminUserDto,
   type UserDto,
 } from '../types/api';
+
+const SQL_PRESETS = [
+  {
+    label: 'Xóa user mẫu (@demo)',
+    sql: `DELETE FROM "Users"\nWHERE "Email" LIKE '%@demo.rubiktrainer.local';`,
+  },
+  {
+    label: 'Đếm số dòng các bảng',
+    sql: `SELECT\n  (SELECT COUNT(*) FROM "Users") AS users,\n  (SELECT COUNT(*) FROM "Solves") AS solves,\n  (SELECT COUNT(*) FROM "Matches") AS matches,\n  (SELECT COUNT(*) FROM "DailyChallengeEntries") AS daily_entries;`,
+  },
+  {
+    label: 'Top 20 BXH Ao5',
+    sql: `SELECT u."DisplayName", u."Username", ROUND(r."BestAo5Ms" / 1000.0, 2) AS best_ao5_s, r."TotalSolves"\nFROM "UserRecords" r\nJOIN "Users" u ON u."Id" = r."UserId"\nWHERE r."BestAo5Ms" IS NOT NULL\nORDER BY r."BestAo5Ms" ASC\nLIMIT 20;`,
+  },
+  {
+    label: '20 User mới nhất',
+    sql: `SELECT "Username", "DisplayName", "Email", "Role", "CreatedAt"\nFROM "Users"\nORDER BY "CreatedAt" DESC\nLIMIT 20;`,
+  },
+];
 
 interface AdminDashboardViewProps {
   currentUser: UserDto;
@@ -44,6 +66,12 @@ export function AdminDashboardView({
   const [error, setError] = useState<string | null>(null);
   const [themeSaving, setThemeSaving] = useState<UiThemeId | null>(null);
   const [themeNotice, setThemeNotice] = useState<string | null>(null);
+
+  // Admin SQL Console state
+  const [sqlText, setSqlText] = useState(SQL_PRESETS[0].sql);
+  const [sqlRunning, setSqlRunning] = useState(false);
+  const [sqlError, setSqlError] = useState<string | null>(null);
+  const [sqlResult, setSqlResult] = useState<AdminSqlResponse | null>(null);
 
   // Reset password modal state
   const [resetTarget, setResetTarget] = useState<AdminUserDto | null>(null);
@@ -172,6 +200,34 @@ export function AdminDashboardView({
     }
   }
 
+  async function handleRunSql() {
+    const trimmed = sqlText.trim();
+    if (!trimmed || sqlRunning) return;
+
+    const isDestructive = /\b(delete|drop|truncate|update|alter)\b/i.test(trimmed);
+    if (
+      isDestructive &&
+      !window.confirm('Câu lệnh này sẽ THAY ĐỔI hoặc XÓA dữ liệu thật trong PostgreSQL. Bạn chắc chắn muốn chạy?')
+    ) {
+      return;
+    }
+
+    setSqlRunning(true);
+    setSqlError(null);
+    setSqlResult(null);
+    try {
+      const res = await api.adminExecuteSql(trimmed);
+      setSqlResult(res);
+      if (isDestructive) {
+        void loadDashboard(search);
+      }
+    } catch (err) {
+      setSqlError(err instanceof Error ? err.message : 'Không thể thực thi SQL.');
+    } finally {
+      setSqlRunning(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -276,6 +332,125 @@ export function AdminDashboardView({
             );
           })}
         </div>
+      </div>
+
+      {/* Admin SQL Console */}
+      <div className="neo-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-zinc-900 text-white flex items-center justify-center">
+              <Terminal className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black leading-tight">SQL Console (PostgreSQL • Chỉ Admin)</h3>
+              <p className="text-xs font-semibold text-zinc-500">
+                Chạy trực tiếp truy vấn SELECT / UPDATE / DELETE (Ctrl + Enter để chạy • tối đa 200 dòng hiển thị)
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SQL_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  setSqlText(p.sql);
+                  setSqlError(null);
+                }}
+                className="neo-btn bg-white px-2.5 py-1 text-[11px] text-zinc-700"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <textarea
+          value={sqlText}
+          onChange={(e) => setSqlText(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              void handleRunSql();
+            }
+          }}
+          rows={4}
+          spellCheck={false}
+          placeholder='SELECT * FROM "Users" LIMIT 20;'
+          className="neo-input w-full font-mono text-xs leading-relaxed"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-semibold text-zinc-500">
+            {sqlResult && (
+              <span>
+                Hoàn tất trong <strong className="font-mono">{sqlResult.elapsedMs}ms</strong>
+                {sqlResult.columns.length > 0
+                  ? ` • ${sqlResult.rows.length} dòng${sqlResult.truncated ? ' (đã giới hạn 200 dòng)' : ''}`
+                  : ` • Ảnh hưởng ${sqlResult.affectedRows} dòng`}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={sqlRunning || !sqlText.trim()}
+            onClick={() => void handleRunSql()}
+            className="neo-btn px-4 py-1.5 text-xs flex items-center gap-1.5"
+            style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+          >
+            <Play className="w-3.5 h-3.5" />
+            {sqlRunning ? 'Đang chạy...' : 'Chạy SQL'}
+          </button>
+        </div>
+
+        {sqlError && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-mono font-bold text-red-700 whitespace-pre-wrap">
+            {sqlError}
+          </div>
+        )}
+
+        {sqlResult && sqlResult.columns.length > 0 && (
+          <div className="overflow-x-auto max-h-72 border border-zinc-200 rounded-xl">
+            <table className="w-full text-left text-[11px] font-mono">
+              <thead className="bg-zinc-100 sticky top-0 border-b border-zinc-200">
+                <tr>
+                  {sqlResult.columns.map((col, idx) => (
+                    <th key={idx} className="px-2.5 py-1.5 font-black whitespace-nowrap">
+                      {col}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-200/70">
+                {sqlResult.rows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={sqlResult.columns.length}
+                      className="px-3 py-4 text-center text-zinc-500"
+                    >
+                      Không có dòng dữ liệu nào.
+                    </td>
+                  </tr>
+                ) : (
+                  sqlResult.rows.map((row, rIdx) => (
+                    <tr key={rIdx} className="hover:bg-zinc-500/5">
+                      {row.map((cell, cIdx) => (
+                        <td
+                          key={cIdx}
+                          className="px-2.5 py-1.5 whitespace-nowrap max-w-[260px] truncate"
+                          title={cell ?? 'NULL'}
+                        >
+                          {cell === null ? <span className="text-zinc-400 italic">NULL</span> : cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* KPI Cards */}
