@@ -1,4 +1,4 @@
-// Pure CFOP 4-Phase Split (Cross -> F2L -> OLL -> PLL) Analytics & Bottleneck Diagnosis
+// Pure CFOP 4-Phase Split (Cross -> F2L -> OLL -> PLL) Analytics, Case Tagging & Slowest OLL/PLL Ranking
 
 export type CfopPhaseKey = 'cross' | 'f2l' | 'oll' | 'pll';
 
@@ -10,6 +10,8 @@ export interface CfopSplitSolve {
   ollMs: number;
   pllMs: number;
   totalMs: number;
+  ollCaseCode?: string | null;
+  pllCaseCode?: string | null;
   createdAt: string;
 }
 
@@ -61,6 +63,14 @@ export interface CfopPhaseStat {
   extraMs: number;
 }
 
+export interface CfopCaseRank {
+  code: string;
+  count: number;
+  avgMs: number;
+  bestMs: number;
+  worstMs: number;
+}
+
 export interface CfopSplitSummary {
   count: number;
   avgTotalMs: number;
@@ -68,6 +78,36 @@ export interface CfopSplitSummary {
   potentialPbMs: number;
   phases: CfopPhaseStat[];
   bottleneck: CfopPhaseStat | null;
+  slowestOll: CfopCaseRank[];
+  slowestPll: CfopCaseRank[];
+}
+
+function buildCaseRanking(
+  solves: CfopSplitSolve[],
+  getCode: (s: CfopSplitSolve) => string | null | undefined,
+  getMs: (s: CfopSplitSolve) => number
+): CfopCaseRank[] {
+  const map = new Map<string, number[]>();
+  for (const s of solves) {
+    const code = getCode(s)?.trim();
+    if (!code) continue;
+    const list = map.get(code) ?? [];
+    list.push(getMs(s));
+    map.set(code, list);
+  }
+  const ranks: CfopCaseRank[] = [];
+  for (const [code, vals] of map.entries()) {
+    const avgMs = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+    ranks.push({
+      code,
+      count: vals.length,
+      avgMs,
+      bestMs: Math.min(...vals),
+      worstMs: Math.max(...vals),
+    });
+  }
+  ranks.sort((a, b) => b.avgMs - a.avgMs || b.count - a.count);
+  return ranks;
 }
 
 export function analyzeCfopSplits(solves: CfopSplitSolve[]): CfopSplitSummary | null {
@@ -93,6 +133,9 @@ export function analyzeCfopSplits(solves: CfopSplitSolve[]): CfopSplitSummary | 
   const potentialPbMs = phases.reduce((a, p) => a + p.bestMs, 0);
   const bottleneck = [...phases].sort((a, b) => b.diffPct - a.diffPct)[0] ?? null;
 
+  const slowestOll = buildCaseRanking(solves, (s) => s.ollCaseCode, (s) => s.ollMs);
+  const slowestPll = buildCaseRanking(solves, (s) => s.pllCaseCode, (s) => s.pllMs);
+
   return {
     count: n,
     avgTotalMs,
@@ -100,5 +143,7 @@ export function analyzeCfopSplits(solves: CfopSplitSolve[]): CfopSplitSummary | 
     potentialPbMs,
     phases,
     bottleneck: bottleneck && bottleneck.diffPct > 1.5 ? bottleneck : null,
+    slowestOll,
+    slowestPll,
   };
 }
