@@ -11,6 +11,7 @@ import {
   Sparkles,
   Flame,
   Calendar,
+  BarChart3,
   Menu,
   X,
   Pin,
@@ -42,6 +43,9 @@ const SoloBattleView = lazy(() =>
 );
 const HandbookView = lazy(() =>
   import('./components/HandbookView').then((m) => ({ default: m.HandbookView }))
+);
+const CfopSplitTimerView = lazy(() =>
+  import('./components/CfopSplitTimerView').then((m) => ({ default: m.CfopSplitTimerView }))
 );
 const WhatsNewView = lazy(() =>
   import('./components/WhatsNewView').then((m) => ({ default: m.WhatsNewView }))
@@ -549,7 +553,8 @@ export default function App() {
       items: [
         { id: 'timer', label: 'WCA Timer', path: ROUTES.timer, active: route.screen === 'timer', icon: Timer },
         { id: 'cfop', label: 'Cẩm nang CFOP', path: ROUTES.cfop, active: isCfopActive, icon: BookOpen },
-        { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame, badge: 'Mới' },
+        { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame },
+        { id: 'splits', label: 'Đo 4 pha CFOP', path: ROUTES.cfopSplits, active: route.screen === 'cfop-splits', icon: BarChart3, badge: 'Mới' },
       ],
     },
     {
@@ -925,6 +930,8 @@ export default function App() {
               onNavigateRoute={(path) => navigate(path)}
             />
           )}
+
+          {route.screen === 'cfop-splits' && <CfopSplitTimerView />}
 
           {route.screen === 'whats-new' && (
             <WhatsNewView onNavigate={(path) => navigate(path)} />
