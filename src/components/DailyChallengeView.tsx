@@ -27,6 +27,42 @@ interface DailyChallengeViewProps {
   onRequireLogin: () => void;
 }
 
+const DAILY_PROGRESS_STORAGE_KEY = 'rubik_trainer_daily_progress_v1';
+
+function readStoredDailyProgress(dateKey: string): DailySolveItemDto[] | null {
+  try {
+    const raw = localStorage.getItem(DAILY_PROGRESS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { dateKey?: string; solves?: DailySolveItemDto[] };
+    if (parsed.dateKey === dateKey && Array.isArray(parsed.solves)) {
+      return parsed.solves.slice(0, 5);
+    }
+    // Stale progress from a previous day -> clear it
+    if (parsed.dateKey && parsed.dateKey !== dateKey) {
+      localStorage.removeItem(DAILY_PROGRESS_STORAGE_KEY);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDailyProgress(dateKey: string | undefined, solves: DailySolveItemDto[]) {
+  if (!dateKey) return;
+  try {
+    if (solves.length === 0) {
+      localStorage.removeItem(DAILY_PROGRESS_STORAGE_KEY);
+    } else {
+      localStorage.setItem(
+        DAILY_PROGRESS_STORAGE_KEY,
+        JSON.stringify({ dateKey, solves: solves.slice(0, 5) })
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function DailyChallengeView({ user, onRequireLogin }: DailyChallengeViewProps) {
   const [state, setState] = useState<DailyChallengeStateDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +80,12 @@ export function DailyChallengeView({ user, onRequireLogin }: DailyChallengeViewP
       setState(res);
       if (res.mySolves && res.mySolves.length === 5) {
         setSolves(res.mySolves);
+        writeStoredDailyProgress(res.dateKey, res.mySolves);
+      } else {
+        const saved = readStoredDailyProgress(res.dateKey);
+        if (saved && saved.length > 0) {
+          setSolves(saved);
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải thử thách Daily Ao5.');
@@ -67,9 +109,12 @@ export function DailyChallengeView({ user, onRequireLogin }: DailyChallengeViewP
       disabled: isCompletedLocal || !state,
       onFinish: (rawMs, penalty) => {
         const eff = penalty === 'DNF' ? null : penalty === 'PLUS2' ? rawMs + 2000 : rawMs;
-        setSolves((prev) =>
-          prev.length < 5 ? [...prev, { rawMs, penalty, effectiveMs: eff }] : prev
-        );
+        setSolves((prev) => {
+          if (prev.length >= 5) return prev;
+          const next = [...prev, { rawMs, penalty, effectiveMs: eff }];
+          writeStoredDailyProgress(state?.dateKey, next);
+          return next;
+        });
       },
     });
 
@@ -79,13 +124,15 @@ export function DailyChallengeView({ user, onRequireLogin }: DailyChallengeViewP
   }, [solves]);
 
   function updateSolvePenalty(idx: number, penalty: SolvePenalty) {
-    setSolves((prev) =>
-      prev.map((s, i) => {
+    setSolves((prev) => {
+      const next = prev.map((s, i) => {
         if (i !== idx) return s;
         const eff = penalty === 'DNF' ? null : penalty === 'PLUS2' ? s.rawMs + 2000 : s.rawMs;
         return { ...s, penalty, effectiveMs: eff };
-      })
-    );
+      });
+      writeStoredDailyProgress(state?.dateKey, next);
+      return next;
+    });
   }
 
   async function handleSubmit() {
