@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, RotateCw, Search, Sparkles, Tag, Trash2, X } from 'lucide-react';
+import {
+  BarChart3,
+  EyeOff,
+  RotateCw,
+  Search,
+  Sparkles,
+  Tag,
+  Timer as TimerIcon,
+  Trash2,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { CFOP_HANDBOOK, type CfopCase } from '../data/cfopHandbook';
+import { useWcaTimer } from '../hooks/useWcaTimer';
 import {
   analyzeCfopSplits,
   CFOP_PHASES,
@@ -10,9 +23,6 @@ import { formatMs, generateScramble3x3 } from '../lib/cubeEngine';
 import { CubeNet2D } from './CubeNet2D';
 
 const STORAGE_KEY = 'rubik_trainer_cfop_splits_v1';
-const SPLIT_DEBOUNCE_MS = 260;
-
-type SplitStatus = 'idle' | 'holding' | 'ready' | 'running';
 
 function flattenCases(cat: 'oll' | 'pll'): CfopCase[] {
   const out: CfopCase[] = [];
@@ -29,6 +39,15 @@ for (const c of [...ALL_OLL_CASES, ...ALL_PLL_CASES]) {
   CASE_IMG_BY_CODE[c.code] = c.image;
 }
 
+function readBoolSetting(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+
 export function CfopSplitTimerView() {
   const [scramble, setScramble] = useState(() => generateScramble3x3());
   const [solves, setSolves] = useState<CfopSplitSolve[]>(() => {
@@ -39,35 +58,50 @@ export function CfopSplitTimerView() {
       return [];
     }
   });
-  const [status, setStatus] = useState<SplitStatus>('idle');
-  const [phaseIdx, setPhaseIdx] = useState(0);
-  const [currentSplitMs, setCurrentSplitMs] = useState(0);
-  const [totalMs, setTotalMs] = useState(0);
-  const [activeSplits, setActiveSplits] = useState<number[]>([]);
+
+  // Inherit & sync settings with main WCA Timer screen
+  const [inspectionEnabled, setInspectionEnabled] = useState(() =>
+    readBoolSetting('rubik_trainer_inspection', true)
+  );
+  const [soundEnabled, setSoundEnabled] = useState(() =>
+    readBoolSetting('rubik_trainer_sound', true)
+  );
+  const [hideTimeWhileSolving, setHideTimeWhileSolving] = useState(() =>
+    readBoolSetting('rubik_trainer_hide_time', false)
+  );
+
   const [pickerTarget, setPickerTarget] = useState<{
     solveId: string;
     kind: 'oll' | 'pll';
   } | null>(null);
   const [pickerQuery, setPickerQuery] = useState('');
 
-  const statusRef = useRef<SplitStatus>('idle');
-  const phaseIdxRef = useRef(0);
-  const solveStartRef = useRef(0);
-  const phaseStartRef = useRef(0);
-  const lastTapRef = useRef(0);
-  const splitsRef = useRef<number[]>([]);
-  const holdTimerRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
   const scrambleRef = useRef(scramble);
   scrambleRef.current = scramble;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rubik_trainer_inspection', inspectionEnabled ? '1' : '0');
+    } catch {}
+  }, [inspectionEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rubik_trainer_sound', soundEnabled ? '1' : '0');
+    } catch {}
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rubik_trainer_hide_time', hideTimeWhileSolving ? '1' : '0');
+    } catch {}
+  }, [hideTimeWhileSolving]);
 
   const persist = useCallback((next: CfopSplitSolve[]) => {
     setSolves(next);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, []);
 
   const tagSolveCase = useCallback(
@@ -83,164 +117,100 @@ export function CfopSplitTimerView() {
     [persist, solves]
   );
 
-  const stopLoops = useCallback(() => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => stopLoops, [stopLoops]);
-
-  const cancelRun = useCallback(() => {
-    stopLoops();
-    statusRef.current = 'idle';
-    phaseIdxRef.current = 0;
-    splitsRef.current = [];
-    setStatus('idle');
-    setPhaseIdx(0);
-    setActiveSplits([]);
-    setCurrentSplitMs(0);
-    setTotalMs(0);
-  }, [stopLoops]);
-
-  const startTick = useCallback(() => {
-    const tick = () => {
-      if (statusRef.current !== 'running') return;
-      const now = performance.now();
-      setCurrentSplitMs(Math.round(now - phaseStartRef.current));
-      setTotalMs(Math.round(now - solveStartRef.current));
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-  }, []);
-
-  const handlePressDown = useCallback(() => {
-    const now = performance.now();
-
-    if (statusRef.current === 'running') {
-      if (now - lastTapRef.current < SPLIT_DEBOUNCE_MS) return;
-      lastTapRef.current = now;
-
-      const phaseElapsed = Math.max(10, Math.round(now - phaseStartRef.current));
-      const nextSplits = [...splitsRef.current, phaseElapsed];
-      splitsRef.current = nextSplits;
-      setActiveSplits(nextSplits);
-
-      if (phaseIdxRef.current < 3) {
-        phaseIdxRef.current += 1;
-        phaseStartRef.current = now;
-        setPhaseIdx(phaseIdxRef.current);
-        setCurrentSplitMs(0);
-      } else {
-        stopLoops();
-        statusRef.current = 'idle';
-        setStatus('idle');
-        const [crossMs, f2lMs, ollMs, pllMs] = nextSplits;
-        const sumMs = crossMs + f2lMs + ollMs + pllMs;
-        setTotalMs(sumMs);
-        setCurrentSplitMs(pllMs);
-        const entry: CfopSplitSolve = {
-          id: `split-${Date.now()}`,
-          scramble: scrambleRef.current,
-          crossMs,
-          f2lMs,
-          ollMs,
-          pllMs,
-          totalMs: sumMs,
-          ollCaseCode: null,
-          pllCaseCode: null,
-          createdAt: new Date().toISOString(),
-        };
-        setSolves((prev) => {
-          const next = [entry, ...prev].slice(0, 100);
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-          } catch {}
-          return next;
-        });
-        setScramble(generateScramble3x3());
+  // Use the exact same WCA Timer hook (15s inspection, 8s/12s beeps, Spacebar non-scroll, Esc cancel, 4-phase splits)
+  const {
+    phase,
+    elapsedMs,
+    inspectionLeft,
+    inspectionPenalty,
+    splitMarksMs,
+    handlePressDown,
+    handlePressUp,
+    cancelAll,
+  } = useWcaTimer({
+    inspectionEnabled,
+    soundEnabled,
+    disabled: Boolean(pickerTarget),
+    phaseCount: 4,
+    onFinish: (rawMs, _penalty, marks) => {
+      let crossMs = rawMs;
+      let f2lMs = 0;
+      let ollMs = 0;
+      let pllMs = 0;
+      if (marks && marks.length === 4) {
+        crossMs = Math.max(10, marks[0]);
+        f2lMs = Math.max(10, marks[1] - marks[0]);
+        ollMs = Math.max(10, marks[2] - marks[1]);
+        pllMs = Math.max(10, marks[3] - marks[2]);
       }
-      return;
-    }
+      const totalMs = crossMs + f2lMs + ollMs + pllMs;
+      const entry: CfopSplitSolve = {
+        id: `split-${Date.now()}`,
+        scramble: scrambleRef.current,
+        crossMs,
+        f2lMs,
+        ollMs,
+        pllMs,
+        totalMs,
+        ollCaseCode: null,
+        pllCaseCode: null,
+        createdAt: new Date().toISOString(),
+      };
+      setSolves((prev) => {
+        const next = [entry, ...prev].slice(0, 100);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      setScramble(generateScramble3x3());
+    },
+  });
 
-    if (statusRef.current !== 'idle') return;
-    statusRef.current = 'holding';
-    setStatus('holding');
-    holdTimerRef.current = window.setTimeout(() => {
-      if (statusRef.current === 'holding') {
-        statusRef.current = 'ready';
-        setStatus('ready');
-      }
-    }, 280);
-  }, [stopLoops]);
-
-  const handlePressUp = useCallback(() => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    if (statusRef.current === 'ready') {
-      const now = performance.now();
-      solveStartRef.current = now;
-      phaseStartRef.current = now;
-      lastTapRef.current = now;
-      phaseIdxRef.current = 0;
-      splitsRef.current = [];
-      statusRef.current = 'running';
-      setStatus('running');
-      setPhaseIdx(0);
-      setActiveSplits([]);
-      setCurrentSplitMs(0);
-      setTotalMs(0);
-      startTick();
-    } else if (statusRef.current === 'holding') {
-      statusRef.current = 'idle';
-      setStatus('idle');
-    }
-  }, [startTick]);
-
+  // Extra safeguard: always block Spacebar page scroll & button re-click on this view
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
+    const preventSpaceScroll = (e: KeyboardEvent) => {
       if (pickerTarget) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.code === 'Escape' && statusRef.current === 'running') {
-        e.preventDefault();
-        cancelRun();
-      } else if (e.code === 'Space' && !e.repeat) {
-        e.preventDefault();
-        handlePressDown();
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (pickerTarget) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        handlePressUp();
+        if (tag === 'BUTTON') {
+          (e.target as HTMLElement).blur();
+        }
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, [cancelRun, handlePressDown, handlePressUp, pickerTarget]);
+    window.addEventListener('keydown', preventSpaceScroll, { capture: true });
+    return () => window.removeEventListener('keydown', preventSpaceScroll, { capture: true });
+  }, [pickerTarget]);
 
   const summary = useMemo(() => analyzeCfopSplits(solves), [solves]);
   const latest = solves[0] ?? null;
+  const isRunning = phase === 'RUNNING';
+  const phaseIdx = Math.min(splitMarksMs.length, 3);
   const activePhase = CFOP_PHASES[phaseIdx] ?? CFOP_PHASES[0];
-  const displayedSplits =
-    status === 'running'
-      ? activeSplits
-      : latest
-        ? [latest.crossMs, latest.f2lMs, latest.ollMs, latest.pllMs]
-        : [];
+
+  // Convert cumulative splitMarksMs into individual phase durations during running
+  const runningPhaseDurations = useMemo(() => {
+    const out: number[] = [];
+    for (let i = 0; i < splitMarksMs.length; i++) {
+      const prev = i === 0 ? 0 : splitMarksMs[i - 1];
+      out.push(Math.max(10, splitMarksMs[i] - prev));
+    }
+    return out;
+  }, [splitMarksMs]);
+
+  const currentPhaseLiveMs = useMemo(() => {
+    if (!isRunning) return 0;
+    const prevMark = splitMarksMs.length > 0 ? splitMarksMs[splitMarksMs.length - 1] : 0;
+    return Math.max(0, elapsedMs - prevMark);
+  }, [elapsedMs, isRunning, splitMarksMs]);
+
+  const displayedSplits = isRunning
+    ? runningPhaseDurations
+    : latest
+      ? [latest.crossMs, latest.f2lMs, latest.ollMs, latest.pllMs]
+      : [];
 
   const pickerCases = useMemo(() => {
     if (!pickerTarget) return [];
@@ -254,22 +224,52 @@ export function CfopSplitTimerView() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      {/* Header */}
+      {/* Header + Synced WCA Settings */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-black tracking-tight">Đo &amp; Phân tích 4 pha CFOP</h2>
           <p className="text-xs text-zinc-500 font-semibold">
-            Chế độ luyện tập riêng (Cross → F2L → OLL → PLL) · Gắn mã OLL/PLL để xếp hạng case chậm nhất · Không tính BXH.
+            Chế độ luyện tập riêng (Cross → F2L → OLL → PLL) · Dùng chung cài đặt WCA Timer · Không tính BXH.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setScramble(generateScramble3x3())}
-          disabled={status === 'running'}
-          className="neo-btn bg-white px-3 py-1.5 text-xs flex items-center gap-1.5"
-        >
-          <RotateCw className="w-3.5 h-3.5" /> Tráo mới
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setInspectionEnabled((v) => !v)}
+            className={`neo-btn px-2.5 py-1.5 text-xs flex items-center gap-1.5 ${
+              inspectionEnabled ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white text-zinc-500'
+            }`}
+            title="Bật/tắt 15s xem đề chuẩn WCA"
+          >
+            <TimerIcon className="w-3.5 h-3.5" /> 15s: {inspectionEnabled ? 'Bật' : 'Tắt'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setHideTimeWhileSolving((v) => !v)}
+            className={`neo-btn px-2.5 py-1.5 text-xs flex items-center gap-1.5 ${
+              hideTimeWhileSolving ? 'bg-indigo-50 border-indigo-400 text-indigo-900' : 'bg-white text-zinc-500'
+            }`}
+            title="Ẩn số thời gian khi đang giải"
+          >
+            <EyeOff className="w-3.5 h-3.5" /> Ẩn giờ: {hideTimeWhileSolving ? 'Bật' : 'Tắt'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((v) => !v)}
+            className="neo-btn bg-white px-2.5 py-1.5 text-xs flex items-center gap-1"
+            title="Bật/tắt âm thanh mốc 8s/12s"
+          >
+            {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-600" /> : <VolumeX className="w-3.5 h-3.5 text-zinc-400" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setScramble(generateScramble3x3())}
+            disabled={isRunning}
+            className="neo-btn bg-white px-3 py-1.5 text-xs flex items-center gap-1.5"
+          >
+            <RotateCw className="w-3.5 h-3.5" /> Tráo mới
+          </button>
+        </div>
       </div>
 
       {/* Scramble + 2D Net */}
@@ -288,7 +288,7 @@ export function CfopSplitTimerView() {
       {/* 4 Phase Live Indicators */}
       <div className="grid grid-cols-4 gap-2.5">
         {CFOP_PHASES.map((p, idx) => {
-          const isCur = status === 'running' && phaseIdx === idx;
+          const isCur = isRunning && phaseIdx === idx;
           const val = displayedSplits[idx];
           return (
             <div
@@ -304,7 +304,13 @@ export function CfopSplitTimerView() {
                 <span>{p.label}</span>
               </div>
               <div className="font-mono text-lg sm:text-xl font-black mt-1 tab-nums">
-                {isCur ? formatMs(currentSplitMs) : val != null ? formatMs(val) : '—'}
+                {isCur
+                  ? hideTimeWhileSolving
+                    ? '•••'
+                    : formatMs(currentPhaseLiveMs)
+                  : val != null
+                    ? formatMs(val)
+                    : '—'}
               </div>
             </div>
           );
@@ -312,7 +318,7 @@ export function CfopSplitTimerView() {
       </div>
 
       {/* Quick OLL / PLL Case Tag Bar for Latest Solve */}
-      {latest && status !== 'running' && (
+      {latest && !isRunning && phase !== 'INSPECTING' && (
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -355,7 +361,7 @@ export function CfopSplitTimerView() {
         onPointerUp={handlePressUp}
         className="neo-card p-8 text-center select-none touch-none cursor-pointer relative"
       >
-        {status === 'running' && (
+        {isRunning && (
           <div
             className="inline-block px-3 py-1 rounded-full text-[11px] font-black text-white uppercase tracking-wider mb-3"
             style={{ backgroundColor: activePhase.color }}
@@ -367,42 +373,58 @@ export function CfopSplitTimerView() {
           className="font-mono text-6xl sm:text-7xl font-black tab-nums"
           style={{
             color:
-              status === 'holding'
+              phase === 'HOLDING'
                 ? '#dc2626'
-                : status === 'ready'
+                : phase === 'READY'
                   ? '#16a34a'
-                  : status === 'running'
-                    ? activePhase.color
-                    : undefined,
+                  : phase === 'INSPECTING'
+                    ? inspectionLeft <= 3
+                      ? '#dc2626'
+                      : '#ea580c'
+                    : isRunning
+                      ? activePhase.color
+                      : undefined,
           }}
         >
-          {status === 'running'
-            ? formatMs(totalMs)
-            : status === 'holding' || status === 'ready'
-              ? '0.00'
-              : latest
-                ? formatMs(latest.totalMs)
-                : '0.00'}
+          {phase === 'INSPECTING'
+            ? inspectionPenalty === 'DNF'
+              ? 'DNF'
+              : inspectionPenalty === 'PLUS2'
+                ? '+2'
+                : Math.max(0, inspectionLeft)
+            : isRunning
+              ? hideTimeWhileSolving
+                ? 'Đang giải...'
+                : formatMs(elapsedMs)
+              : phase === 'HOLDING' || phase === 'READY'
+                ? '0.00'
+                : latest
+                  ? formatMs(latest.totalMs)
+                  : '0.00'}
         </div>
         <p className="text-xs font-bold text-zinc-500 mt-3">
-          {status === 'running'
-            ? phaseIdx < 3
-              ? `Xong ${activePhase.label} → bấm Space hoặc chạm khung để sang ${CFOP_PHASES[phaseIdx + 1].label} (Esc để hủy)`
-              : 'Xong PLL → bấm Space hoặc chạm khung để DỪNG & LƯU'
-            : 'Giữ Space (hoặc chạm giữ 0.3s) → thả để đo Cross → chạm từng pha F2L · OLL · PLL'}
+          {phase === 'INSPECTING'
+            ? 'Đang quan sát 15s WCA · Giữ Space (0.3s) để sẵn sàng, bấm Esc để hủy'
+            : isRunning
+              ? phaseIdx < 3
+                ? `Xong ${activePhase.label} → bấm Space hoặc chạm khung để sang ${CFOP_PHASES[phaseIdx + 1].label} (Esc để hủy)`
+                : 'Xong PLL → bấm Space hoặc chạm khung để DỪNG & LƯU'
+              : inspectionEnabled
+                ? 'Bấm Space để bắt đầu 15s xem đề · Giữ Space 0.3s để bắt đầu đo 4 pha'
+                : 'Giữ Space (hoặc chạm giữ 0.3s) → thả để đo Cross → chạm từng pha F2L · OLL · PLL'}
         </p>
 
-        {status === 'running' && (
+        {(isRunning || phase === 'INSPECTING') && (
           <button
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              cancelRun();
+              cancelAll();
             }}
             className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
           >
-            <X className="w-3.5 h-3.5" /> Hủy lượt đo (Esc)
+            <X className="w-3.5 h-3.5" /> {phase === 'INSPECTING' ? 'Hủy xem đề (Esc)' : 'Hủy lượt đo (Esc)'}
           </button>
         )}
       </div>

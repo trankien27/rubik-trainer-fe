@@ -100,8 +100,32 @@ export function TimerView({
   onOpenDaily,
   onOpenHandbookCategory,
 }: TimerViewProps) {
-  const [inspectionEnabled, setInspectionEnabled] = useState(true);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [inspectionEnabled, setInspectionEnabled] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem('rubik_trainer_inspection');
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem('rubik_trainer_sound');
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('rubik_trainer_inspection', inspectionEnabled ? '1' : '0');
+    } catch {}
+  }, [inspectionEnabled]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('rubik_trainer_sound', soundEnabled ? '1' : '0');
+    } catch {}
+  }, [soundEnabled]);
   const [cfopSplitEnabled, setCfopSplitEnabled] = useState(false);
   const [hideTimeWhileSolving, setHideTimeWhileSolving] = useState<boolean>(() => {
     try {
