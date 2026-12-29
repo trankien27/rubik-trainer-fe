@@ -47,6 +47,9 @@ const HandbookView = lazy(() =>
 const CfopSplitTimerView = lazy(() =>
   import('./components/CfopSplitTimerView').then((m) => ({ default: m.CfopSplitTimerView }))
 );
+const DailyOllPllView = lazy(() =>
+  import('./components/DailyOllPllView').then((m) => ({ default: m.DailyOllPllView }))
+);
 const WhatsNewView = lazy(() =>
   import('./components/WhatsNewView').then((m) => ({ default: m.WhatsNewView }))
 );
@@ -553,8 +556,9 @@ export default function App() {
       items: [
         { id: 'timer', label: 'WCA Timer', path: ROUTES.timer, active: route.screen === 'timer', icon: Timer },
         { id: 'cfop', label: 'Cẩm nang CFOP', path: ROUTES.cfop, active: isCfopActive, icon: BookOpen },
+        { id: 'daily-oll-pll', label: 'OLL + PLL Daily', path: ROUTES.cfopDaily, active: route.screen === 'daily-oll-pll', icon: Sparkles, badge: 'Mới' },
         { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame },
-        { id: 'splits', label: 'Đo 4 pha CFOP', path: ROUTES.cfopSplits, active: route.screen === 'cfop-splits', icon: BarChart3, badge: 'Mới' },
+        { id: 'splits', label: 'Đo 4 pha CFOP', path: ROUTES.cfopSplits, active: route.screen === 'cfop-splits', icon: BarChart3 },
       ],
     },
     {
@@ -930,6 +934,8 @@ export default function App() {
               onNavigateRoute={(path) => navigate(path)}
             />
           )}
+
+          {route.screen === 'daily-oll-pll' && <DailyOllPllView user={user} />}
 
           {route.screen === 'cfop-splits' && <CfopSplitTimerView />}
 

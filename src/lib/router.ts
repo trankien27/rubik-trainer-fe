@@ -6,6 +6,7 @@ export type AppRoute =
   | { screen: 'leaderboard'; scope: 'global' | 'personal' | 'daily' }
   | { screen: 'solo'; watchCode: string | null }
   | { screen: 'handbook'; category: CfopCategoryKey; subview: 'browse' | 'combo' }
+  | { screen: 'daily-oll-pll' }
   | { screen: 'cfop-splits' }
   | { screen: 'whats-new' }
   | { screen: 'admin' };
@@ -20,6 +21,7 @@ export const ROUTES = {
   cfop: '/cfop',
   cfopCategory: (cat: CfopCategoryKey) => `/cfop/${cat}`,
   cfopCombo: '/cfop/combo',
+  cfopDaily: '/cfop/daily',
   cfopSplits: '/cfop/splits',
   whatsNew: '/whats-new',
   admin: '/admin',
@@ -72,6 +74,9 @@ export function parseRoute(pathname: string, search = ''): AppRoute {
   }
   if (cleanPath === '/cfop/combo') {
     return { screen: 'handbook', category: 'oll', subview: 'combo' };
+  }
+  if (cleanPath === '/cfop/daily') {
+    return { screen: 'daily-oll-pll' };
   }
   if (cleanPath === '/cfop/splits') {
     return { screen: 'cfop-splits' };
