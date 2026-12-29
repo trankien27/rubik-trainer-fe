@@ -6,8 +6,10 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
+  PlayCircle,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -19,6 +21,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { CfopCategoryKey } from '../data/cfopHandbook';
+import {
+  formatTimestamp,
+  getCfopCaseReference,
+  getYouTubeEmbedUrl,
+  getYouTubeWatchUrl,
+} from '../data/cfopReferences';
 import { useWcaTimer } from '../hooks/useWcaTimer';
 import { api } from '../lib/api';
 import { formatMs } from '../lib/cubeEngine';
@@ -83,6 +91,8 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [openVideoTarget, setOpenVideoTarget] = useState<'oll' | 'pll' | null>(null);
+  const [useAltVideoChannel, setUseAltVideoChannel] = useState(false);
 
   // Sync learnedIds from backend when logged in
   useEffect(() => {
@@ -255,6 +265,8 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
 
   const ollEntry = OLL_BY_ID[dailyState.ollCaseId];
   const pllEntry = PLL_BY_ID[dailyState.pllCaseId];
+  const ollRef = useMemo(() => getCfopCaseReference(dailyState.ollCaseId), [dailyState.ollCaseId]);
+  const pllRef = useMemo(() => getCfopCaseReference(dailyState.pllCaseId), [dailyState.pllCaseId]);
   const isFullReviewMode = dailyState.ollReviewMode && dailyState.pllReviewMode;
 
   const ollSingleSetup = useMemo(
@@ -577,6 +589,102 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
                 </div>
               </div>
 
+              {/* Alt Fingertrick Algorithms (OLL) */}
+              {ollRef && ollRef.altAlgorithms.length > 0 && (
+                <div className="rounded-xl bg-amber-50/50 border border-amber-200 p-2.5 space-y-1.5">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-amber-800">
+                    Công thức mở rộng (Fingertrick)
+                  </div>
+                  {ollRef.altAlgorithms.map((alt, i) => (
+                    <div key={`oll-alt-${i}`} className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-extrabold text-amber-700 mr-1.5">
+                          [{alt.label}]
+                        </span>
+                        <span className="font-mono text-xs font-black text-zinc-900 break-words">
+                          {alt.algorithm}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(`oll-alt-${i}`, alt.algorithm)}
+                        className="shrink-0 text-zinc-500 hover:text-zinc-900"
+                        title="Chép công thức"
+                      >
+                        {copiedKey === `oll-alt-${i}` ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Embedded YouTube Fingertrick (OLL) */}
+              {ollRef?.video && (() => {
+                const activeVid =
+                  openVideoTarget === 'oll' && useAltVideoChannel && ollRef.secondaryVideo
+                    ? ollRef.secondaryVideo
+                    : ollRef.video;
+                return (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseAltVideoChannel(false);
+                        setOpenVideoTarget((prev) => (prev === 'oll' ? null : 'oll'));
+                      }}
+                      className="w-full py-1.5 px-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-black flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <PlayCircle className="w-3.5 h-3.5" />
+                      {openVideoTarget === 'oll'
+                        ? 'Ẩn video Fingertrick'
+                        : `Xem Video Fingertrick (${ollRef.video.channel} · ${formatTimestamp(ollRef.video.startSec)})`}
+                    </button>
+                    {openVideoTarget === 'oll' && (
+                      <div className="space-y-1.5">
+                        <div className="w-full aspect-video rounded-xl overflow-hidden border border-zinc-300 bg-black">
+                          <iframe
+                            key={`${activeVid.videoId}-${activeVid.startSec}`}
+                            src={getYouTubeEmbedUrl(activeVid)}
+                            title={activeVid.title}
+                            className="w-full h-full"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-zinc-600">
+                            {activeVid.channel} · {formatTimestamp(activeVid.startSec)}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {ollRef.secondaryVideo && (
+                              <button
+                                type="button"
+                                onClick={() => setUseAltVideoChannel((v) => !v)}
+                                className="font-bold text-zinc-700 underline"
+                              >
+                                Đổi sang {useAltVideoChannel ? ollRef.video.channel : ollRef.secondaryVideo.channel}
+                              </button>
+                            )}
+                            <a
+                              href={getYouTubeWatchUrl(activeVid)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 font-bold text-red-600 hover:underline"
+                            >
+                              YouTube <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Study Rep Counter */}
               <div className="flex items-center gap-2">
                 <button
@@ -657,6 +765,102 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
                   {pllSingleSetup}
                 </div>
               </div>
+
+              {/* Alt Fingertrick Algorithms (PLL) */}
+              {pllRef && pllRef.altAlgorithms.length > 0 && (
+                <div className="rounded-xl bg-blue-50/50 border border-blue-200 p-2.5 space-y-1.5">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-blue-800">
+                    Công thức mở rộng (Fingertrick)
+                  </div>
+                  {pllRef.altAlgorithms.map((alt, i) => (
+                    <div key={`pll-alt-${i}`} className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-extrabold text-blue-700 mr-1.5">
+                          [{alt.label}]
+                        </span>
+                        <span className="font-mono text-xs font-black text-zinc-900 break-words">
+                          {alt.algorithm}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(`pll-alt-${i}`, alt.algorithm)}
+                        className="shrink-0 text-zinc-500 hover:text-zinc-900"
+                        title="Chép công thức"
+                      >
+                        {copiedKey === `pll-alt-${i}` ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Embedded YouTube Fingertrick (PLL) */}
+              {pllRef?.video && (() => {
+                const activeVid =
+                  openVideoTarget === 'pll' && useAltVideoChannel && pllRef.secondaryVideo
+                    ? pllRef.secondaryVideo
+                    : pllRef.video;
+                return (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseAltVideoChannel(false);
+                        setOpenVideoTarget((prev) => (prev === 'pll' ? null : 'pll'));
+                      }}
+                      className="w-full py-1.5 px-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-black flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <PlayCircle className="w-3.5 h-3.5" />
+                      {openVideoTarget === 'pll'
+                        ? 'Ẩn video Fingertrick'
+                        : `Xem Video Fingertrick (${pllRef.video.channel} · ${formatTimestamp(pllRef.video.startSec)})`}
+                    </button>
+                    {openVideoTarget === 'pll' && (
+                      <div className="space-y-1.5">
+                        <div className="w-full aspect-video rounded-xl overflow-hidden border border-zinc-300 bg-black">
+                          <iframe
+                            key={`${activeVid.videoId}-${activeVid.startSec}`}
+                            src={getYouTubeEmbedUrl(activeVid)}
+                            title={activeVid.title}
+                            className="w-full h-full"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-zinc-600">
+                            {activeVid.channel} · {formatTimestamp(activeVid.startSec)}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {pllRef.secondaryVideo && (
+                              <button
+                                type="button"
+                                onClick={() => setUseAltVideoChannel((v) => !v)}
+                                className="font-bold text-zinc-700 underline"
+                              >
+                                Đổi sang {useAltVideoChannel ? pllRef.video.channel : pllRef.secondaryVideo.channel}
+                              </button>
+                            )}
+                            <a
+                              href={getYouTubeWatchUrl(activeVid)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 font-bold text-red-600 hover:underline"
+                            >
+                              YouTube <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Study Rep Counter */}
               <div className="flex items-center gap-2">

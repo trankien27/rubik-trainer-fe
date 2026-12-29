@@ -8,7 +8,9 @@ import {
   ChevronRight,
   Copy,
   Dumbbell,
+  ExternalLink,
   Image as ImageIcon,
+  PlayCircle,
   RotateCcw,
   Search,
   Sparkles,
@@ -20,6 +22,12 @@ import {
   type CfopCase,
   type CfopCategoryKey,
 } from '../data/cfopHandbook';
+import {
+  formatTimestamp,
+  getCfopCaseReference,
+  getYouTubeEmbedUrl,
+  getYouTubeWatchUrl,
+} from '../data/cfopReferences';
 import { api } from '../lib/api';
 import type { AlgPracticeSolveDto, SolveDto, UserDto } from '../types/api';
 import { AlgPracticeView, type PracticeAttempt, type PracticeStore } from './AlgPracticeView';
@@ -102,7 +110,8 @@ export function HandbookView({
 
   // Popup state: null when closed; opens on card click directly in 3D mode
   const [popupCaseId, setPopupCaseId] = useState<string | null>(null);
-  const [popupMode, setPopupMode] = useState<'3d' | '2d'>('3d');
+  const [popupMode, setPopupMode] = useState<'3d' | '2d' | 'video'>('3d');
+  const [useSecondaryVideo, setUseSecondaryVideo] = useState(false);
 
   // Dedicated Practice Mode screen & Last Layer Combo Trainer
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -241,6 +250,17 @@ export function HandbookView({
     return flatFilteredCases.findIndex((e) => e.item.id === popupEntry.item.id);
   }, [flatFilteredCases, popupEntry]);
 
+  const popupRef = useMemo(
+    () => (popupEntry ? getCfopCaseReference(popupEntry.item.id) : null),
+    [popupEntry]
+  );
+
+  const activePopupVideo = useMemo(() => {
+    if (!popupRef) return null;
+    if (useSecondaryVideo && popupRef.secondaryVideo) return popupRef.secondaryVideo;
+    return popupRef.video;
+  }, [popupRef, useSecondaryVideo]);
+
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
@@ -262,12 +282,14 @@ export function HandbookView({
 
   function handleOpenPopup(caseId: string) {
     setPopupMode('3d');
+    setUseSecondaryVideo(false);
     setPopupCaseId(caseId);
   }
 
   function handleStepPopup(delta: -1 | 1) {
     if (flatFilteredCases.length <= 1 || popupIndex < 0) return;
     const nextIdx = (popupIndex + delta + flatFilteredCases.length) % flatFilteredCases.length;
+    setUseSecondaryVideo(false);
     setPopupCaseId(flatFilteredCases[nextIdx].item.id);
   }
 
@@ -306,16 +328,20 @@ export function HandbookView({
     }
   }
 
-  async function handleCopy(item: CfopCase) {
+  async function handleCopyText(id: string, text: string) {
     try {
-      await navigator.clipboard.writeText(item.algorithm);
-      setCopiedId(item.id);
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
       window.setTimeout(() => {
-        setCopiedId((curr) => (curr === item.id ? null : curr));
+        setCopiedId((curr) => (curr === id ? null : curr));
       }, 1500);
     } catch {
       // ignore clipboard errors
     }
+  }
+
+  async function handleCopy(item: CfopCase) {
+    await handleCopyText(item.id, item.algorithm);
   }
 
   function handleResetCategoryProgress() {
@@ -721,12 +747,13 @@ export function HandbookView({
                   className={`px-2.5 py-0.5 rounded-lg border-2 border-zinc-900 text-xs md:text-sm font-black ${activeMeta.accentBg} ${activeMeta.accentText}`}
                 >
                   {activeMeta.shortLabel} • {popupEntry.item.label}
+                  {popupRef?.standardCode ? ` (${popupRef.standardCode})` : ''}
                 </span>
                 <span className="text-xs font-black text-zinc-600">{popupEntry.groupTitle}</span>
               </div>
 
               <div className="flex items-center gap-1.5">
-                {/* 3D / 2D Switcher */}
+                {/* 3D / 2D / Video Switcher */}
                 <div className="inline-flex rounded-lg border-2 border-zinc-900 overflow-hidden text-[11px] font-black">
                   <button
                     type="button"
@@ -746,6 +773,17 @@ export function HandbookView({
                   >
                     <ImageIcon className="w-3 h-3" /> 2D
                   </button>
+                  {activePopupVideo && (
+                    <button
+                      type="button"
+                      onClick={() => setPopupMode('video')}
+                      className={`px-2 py-1 flex items-center gap-1 border-l-2 border-zinc-900 cursor-pointer ${
+                        popupMode === 'video' ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-800'
+                      }`}
+                    >
+                      <PlayCircle className="w-3 h-3" /> Video
+                    </button>
+                  )}
                 </div>
 
                 {/* Prev / Next inside popup */}
@@ -781,10 +819,52 @@ export function HandbookView({
 
             {/* Cinema 2-column body inside popup */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-              {/* Left: Interactive 3D (or 2D) */}
-              <div className="md:col-span-6">
+              {/* Left: Interactive 3D / 2D / YouTube Fingertrick */}
+              <div className="md:col-span-6 space-y-2">
                 {popupMode === '3d' ? (
                   <Cube3DPreview algorithm={popupEntry.item.algorithm} category={activeCat} />
+                ) : popupMode === 'video' && activePopupVideo ? (
+                  <div className="space-y-2">
+                    <div className="w-full aspect-video rounded-xl border-2 border-zinc-900 overflow-hidden bg-black">
+                      <iframe
+                        key={`${activePopupVideo.videoId}-${activePopupVideo.startSec}`}
+                        src={getYouTubeEmbedUrl(activePopupVideo)}
+                        title={activePopupVideo.title}
+                        className="w-full h-full"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-black text-zinc-800">
+                          {activePopupVideo.channel} · {formatTimestamp(activePopupVideo.startSec)}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-[10px] font-bold text-zinc-600">
+                          {activePopupVideo.matchLevel === 'case' ? 'Đúng giây case này' : 'Đúng chapter nhóm'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {popupRef?.secondaryVideo && (
+                          <button
+                            type="button"
+                            onClick={() => setUseSecondaryVideo((v) => !v)}
+                            className="px-2 py-0.5 rounded-md border border-zinc-900 bg-white font-bold text-zinc-800 hover:bg-zinc-100 cursor-pointer"
+                          >
+                            Đổi sang {useSecondaryVideo ? popupRef.video.channel : popupRef.secondaryVideo.channel}
+                          </button>
+                        )}
+                        <a
+                          href={getYouTubeWatchUrl(activePopupVideo)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-red-600 hover:underline"
+                        >
+                          YouTube <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
                 ) : (
                   <div className="flex justify-center items-center py-6 bg-[#fffdf5] rounded-xl border-2 border-zinc-900 h-[244px]">
                     <img
@@ -794,14 +874,25 @@ export function HandbookView({
                     />
                   </div>
                 )}
+
+                {popupMode !== 'video' && activePopupVideo && (
+                  <button
+                    type="button"
+                    onClick={() => setPopupMode('video')}
+                    className="w-full py-1.5 px-3 rounded-xl border-2 border-zinc-900 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <PlayCircle className="w-4 h-4" />
+                    Xem Video Fingertrick ({activePopupVideo.channel} · {formatTimestamp(activePopupVideo.startSec)})
+                  </button>
+                )}
               </div>
 
-              {/* Right: Algorithm + Move breakdown + Actions */}
+              {/* Right: Algorithm + Alt Fingertrick Algs + Move breakdown + Actions */}
               <div className="md:col-span-6 flex flex-col justify-between gap-3.5 h-full">
                 <div className="space-y-3">
                   <div className="rounded-xl bg-[#fef9c3] border-2 border-zinc-900 p-4 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-zinc-600">
-                      <span>Công thức giải</span>
+                      <span>Công thức mặc định</span>
                       <span className="tab-nums">
                         {popupIndex + 1}/{flatFilteredCases.length}
                       </span>
@@ -810,6 +901,44 @@ export function HandbookView({
                       {popupEntry.item.algorithm}
                     </div>
                   </div>
+
+                  {popupRef && popupRef.altAlgorithms.length > 0 && (
+                    <div className="rounded-xl bg-zinc-50 border-2 border-zinc-900 p-3 space-y-2">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-zinc-500">
+                        Công thức mở rộng (Fingertrick)
+                      </div>
+                      {popupRef.altAlgorithms.map((alt, idx) => {
+                        const altKey = `${popupEntry.item.id}-alt-${idx}`;
+                        return (
+                          <div
+                            key={altKey}
+                            className="rounded-lg bg-white border border-zinc-300 px-2.5 py-2 flex items-start justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <span className="inline-block text-[10px] font-black text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded mb-1">
+                                {alt.label}
+                              </span>
+                              <div className="font-mono text-xs font-black text-zinc-900 break-words">
+                                {alt.algorithm}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyText(altKey, alt.algorithm)}
+                              className="shrink-0 p-1 rounded hover:bg-zinc-100 text-zinc-600 cursor-pointer"
+                              title="Copy công thức này"
+                            >
+                              {copiedId === altKey ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap gap-1.5">
                     {popupEntry.item.algorithm
