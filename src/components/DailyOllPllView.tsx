@@ -641,7 +641,7 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
                       <PlayCircle className="w-3.5 h-3.5" />
                       {openVideoTarget === 'oll'
                         ? 'Ẩn video Fingertrick'
-                        : `Xem Video Fingertrick (${ollRef.video.channel} · ${formatTimestamp(ollRef.video.startSec)})`}
+                        : `Xem Video Fingertrick (${ollRef.video.channel}${ollRef.video.startSec > 0 ? ` · ${formatTimestamp(ollRef.video.startSec)}` : ' · Clip riêng'})`}
                     </button>
                     {openVideoTarget === 'oll' && (
                       <div className="space-y-1.5">
@@ -818,7 +818,7 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
                       <PlayCircle className="w-3.5 h-3.5" />
                       {openVideoTarget === 'pll'
                         ? 'Ẩn video Fingertrick'
-                        : `Xem Video Fingertrick (${pllRef.video.channel} · ${formatTimestamp(pllRef.video.startSec)})`}
+                        : `Xem Video Fingertrick (${pllRef.video.channel}${pllRef.video.startSec > 0 ? ` · ${formatTimestamp(pllRef.video.startSec)}` : ' · Clip riêng'})`}
                     </button>
                     {openVideoTarget === 'pll' && (
                       <div className="space-y-1.5">

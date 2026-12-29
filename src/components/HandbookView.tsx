@@ -838,10 +838,15 @@ export function HandbookView({
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-black text-zinc-800">
-                          {activePopupVideo.channel} · {formatTimestamp(activePopupVideo.startSec)}
+                          {activePopupVideo.channel}
+                          {activePopupVideo.startSec > 0 ? ` · ${formatTimestamp(activePopupVideo.startSec)}` : ''}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-[10px] font-bold text-zinc-600">
-                          {activePopupVideo.matchLevel === 'case' ? 'Đúng giây case này' : 'Đúng chapter nhóm'}
+                          {activePopupVideo.startSec === 0
+                            ? 'Clip riêng đúng case này'
+                            : activePopupVideo.matchLevel === 'case'
+                              ? 'Đúng giây case này'
+                              : 'Đúng chapter nhóm'}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -882,7 +887,8 @@ export function HandbookView({
                     className="w-full py-1.5 px-3 rounded-xl border-2 border-zinc-900 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <PlayCircle className="w-4 h-4" />
-                    Xem Video Fingertrick ({activePopupVideo.channel} · {formatTimestamp(activePopupVideo.startSec)})
+                    Xem Video Fingertrick ({activePopupVideo.channel}
+                    {activePopupVideo.startSec > 0 ? ` · ${formatTimestamp(activePopupVideo.startSec)}` : ' · Clip riêng'})
                   </button>
                 )}
               </div>
