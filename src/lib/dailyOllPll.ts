@@ -4,10 +4,15 @@ import {
   OLL_BY_ID,
   PLL_BY_ID,
   buildComboSetupScramble,
+  buildSingleCaseSetupScramble,
   type CfopCaseWithGroup,
 } from './llComboUtils';
 
+export { buildSingleCaseSetupScramble };
+
 export const DAILY_OLL_PLL_STORAGE_KEY = 'rubik_trainer_daily_oll_pll_v1';
+
+export type DailyOllPllStep = 'setup' | 'learn' | 'practice';
 
 export interface DailyOllPllState {
   dateKey: string;
@@ -19,6 +24,12 @@ export interface DailyOllPllState {
   pllReviewMode: boolean;
   setupScramble: string;
   timesMs: number[];
+  /** Current workflow step: setup -> learn -> practice */
+  step: DailyOllPllStep;
+  /** Untimed study reps completed for today's OLL in step 2 (Learn) */
+  ollLearnReps: number;
+  /** Untimed study reps completed for today's PLL in step 2 (Learn) */
+  pllLearnReps: number;
 }
 
 export function getVietnamDateKey(date = new Date()): string {
@@ -59,10 +70,13 @@ function buildSetupForIds(ollCaseId: string, pllCaseId: string): string {
 export function generateDailyOllPll(
   dateKey: string,
   learnedIds: Set<string>,
-  exclude?: { ollCaseId?: string; pllCaseId?: string }
+  exclude?: { ollCaseId?: string; pllCaseId?: string },
+  initialStep?: DailyOllPllStep
 ): DailyOllPllState {
   const oll = pickCase(ALL_OLL_CASES, learnedIds, exclude?.ollCaseId);
   const pll = pickCase(ALL_PLL_CASES, learnedIds, exclude?.pllCaseId);
+  const defaultStep: DailyOllPllStep =
+    initialStep ?? (oll.reviewMode && pll.reviewMode ? 'practice' : 'setup');
   return {
     dateKey,
     ollCaseId: oll.caseId,
@@ -71,6 +85,36 @@ export function generateDailyOllPll(
     pllReviewMode: pll.reviewMode,
     setupScramble: buildSetupForIds(oll.caseId, pll.caseId),
     timesMs: [],
+    step: defaultStep,
+    ollLearnReps: 0,
+    pllLearnReps: 0,
+  };
+}
+
+export function rerollSingleDailyCase(
+  current: DailyOllPllState,
+  target: 'oll' | 'pll',
+  learnedIds: Set<string>
+): DailyOllPllState {
+  const nextOll =
+    target === 'oll'
+      ? pickCase(ALL_OLL_CASES, learnedIds, current.ollCaseId)
+      : { caseId: current.ollCaseId, reviewMode: current.ollReviewMode };
+  const nextPll =
+    target === 'pll'
+      ? pickCase(ALL_PLL_CASES, learnedIds, current.pllCaseId)
+      : { caseId: current.pllCaseId, reviewMode: current.pllReviewMode };
+
+  return {
+    ...current,
+    ollCaseId: nextOll.caseId,
+    pllCaseId: nextPll.caseId,
+    ollReviewMode: nextOll.reviewMode,
+    pllReviewMode: nextPll.reviewMode,
+    setupScramble: buildSetupForIds(nextOll.caseId, nextPll.caseId),
+    timesMs: [],
+    ollLearnReps: target === 'oll' ? 0 : current.ollLearnReps,
+    pllLearnReps: target === 'pll' ? 0 : current.pllLearnReps,
   };
 }
 
@@ -139,6 +183,13 @@ export function reconcileDailyOllPll(
     };
   }
 
+  const nextStep: DailyOllPllStep =
+    nextOllReview && nextPllReview
+      ? 'practice'
+      : existing.step === 'practice'
+        ? 'learn'
+        : existing.step;
+
   return {
     state: {
       dateKey,
@@ -148,6 +199,9 @@ export function reconcileDailyOllPll(
       pllReviewMode: nextPllReview,
       setupScramble: buildSetupForIds(nextOllId, nextPllId),
       timesMs: [],
+      step: nextStep,
+      ollLearnReps: ollSwapped ? 0 : existing.ollLearnReps,
+      pllLearnReps: pllSwapped ? 0 : existing.pllLearnReps,
     },
     changed: true,
     ollSwapped,
@@ -159,15 +213,29 @@ export function loadDailyOllPllState(): DailyOllPllState | null {
   try {
     const raw = localStorage.getItem(DAILY_OLL_PLL_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as DailyOllPllState;
+    const parsed = JSON.parse(raw) as Partial<DailyOllPllState>;
     if (!parsed || typeof parsed.dateKey !== 'string' || !parsed.ollCaseId || !parsed.pllCaseId) {
       return null;
     }
+    const ollReviewMode = Boolean(parsed.ollReviewMode);
+    const pllReviewMode = Boolean(parsed.pllReviewMode);
+    const validStep: DailyOllPllStep =
+      parsed.step === 'setup' || parsed.step === 'learn' || parsed.step === 'practice'
+        ? parsed.step
+        : ollReviewMode && pllReviewMode
+          ? 'practice'
+          : 'setup';
     return {
-      ...parsed,
-      ollReviewMode: Boolean(parsed.ollReviewMode),
-      pllReviewMode: Boolean(parsed.pllReviewMode),
+      dateKey: parsed.dateKey,
+      ollCaseId: parsed.ollCaseId,
+      pllCaseId: parsed.pllCaseId,
+      ollReviewMode,
+      pllReviewMode,
+      setupScramble: typeof parsed.setupScramble === 'string' ? parsed.setupScramble : buildSetupForIds(parsed.ollCaseId, parsed.pllCaseId),
       timesMs: Array.isArray(parsed.timesMs) ? parsed.timesMs : [],
+      step: validStep,
+      ollLearnReps: typeof parsed.ollLearnReps === 'number' && parsed.ollLearnReps >= 0 ? parsed.ollLearnReps : 0,
+      pllLearnReps: typeof parsed.pllLearnReps === 'number' && parsed.pllLearnReps >= 0 ? parsed.pllLearnReps : 0,
     };
   } catch {
     return null;

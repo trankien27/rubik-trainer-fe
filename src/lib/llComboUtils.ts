@@ -87,6 +87,14 @@ function pickRandomAuf(enabled: boolean): MoveToken[] {
 }
 
 /**
+ * Generates an exact Setup Scramble for a SINGLE algorithm from a Solved cube so that:
+ * Solved --(Setup)--> Target Case State --(Algorithm)--> Solved.
+ */
+export function buildSingleCaseSetupScramble(algorithm: string): string {
+  return formatTokens(simplifyTokens(invertTokens(parseMoveTokens(algorithm))));
+}
+
+/**
  * Generates an exact mathematical Setup Scramble from a Solved cube so that:
  * Solved --(Setup)--> Target LL State --(OLL + AUF + PLL + AUF)--> Solved.
  */
