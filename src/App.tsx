@@ -12,6 +12,7 @@ import {
   Flame,
   Calendar,
   BarChart3,
+  ListOrdered,
   Menu,
   X,
   Pin,
@@ -49,6 +50,9 @@ const CfopSplitTimerView = lazy(() =>
 );
 const DailyOllPllView = lazy(() =>
   import('./components/DailyOllPllView').then((m) => ({ default: m.DailyOllPllView }))
+);
+const SolvesManagerView = lazy(() =>
+  import('./components/SolvesManagerView').then((m) => ({ default: m.SolvesManagerView }))
 );
 const WhatsNewView = lazy(() =>
   import('./components/WhatsNewView').then((m) => ({ default: m.WhatsNewView }))
@@ -555,6 +559,7 @@ export default function App() {
       label: 'Luyện tập',
       items: [
         { id: 'timer', label: 'WCA Timer', path: ROUTES.timer, active: route.screen === 'timer', icon: Timer },
+        { id: 'solves', label: 'Quản lý lượt giải', path: ROUTES.solves, active: route.screen === 'solves', icon: ListOrdered },
         { id: 'cfop', label: 'Cẩm nang CFOP', path: ROUTES.cfop, active: isCfopActive, icon: BookOpen },
         { id: 'daily-oll-pll', label: 'OLL + PLL Daily', path: ROUTES.cfopDaily, active: route.screen === 'daily-oll-pll', icon: Sparkles, badge: 'Mới' },
         { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame },
@@ -899,6 +904,28 @@ export default function App() {
             </div>
           }
         >
+          {route.screen === 'solves' && (
+            <SolvesManagerView
+              user={user}
+              sessions={sessions}
+              localSolves={solves}
+              onMutateLocalPenalty={handleUpdatePenalty}
+              onDeleteLocalSolve={handleDeleteSolve}
+              onRemoteMutated={async () => {
+                if (activeSessionId && activeSessionId !== 'loading' && activeSessionId !== 'guest') {
+                  try {
+                    const res = await api.getSessionSolves(activeSessionId);
+                    solvesRef.current = res.solves;
+                    setSolves(res.solves);
+                    setStats(res.stats);
+                  } catch {
+                    // ignore
+                  }
+                }
+              }}
+            />
+          )}
+
           {route.screen === 'leaderboard' && (
             <LeaderboardView
               user={user}

@@ -3,6 +3,7 @@ import type { CfopCategoryKey } from '../data/cfopHandbook';
 
 export type AppRoute =
   | { screen: 'timer' }
+  | { screen: 'solves' }
   | { screen: 'leaderboard'; scope: 'global' | 'personal' | 'daily' }
   | { screen: 'solo'; watchCode: string | null }
   | { screen: 'handbook'; category: CfopCategoryKey; subview: 'browse' | 'combo' }
@@ -13,6 +14,7 @@ export type AppRoute =
 
 export const ROUTES = {
   timer: '/timer',
+  solves: '/solves',
   daily: '/daily',
   leaderboard: '/leaderboard',
   leaderboardPersonal: '/leaderboard/personal',
@@ -43,6 +45,9 @@ export function parseRoute(pathname: string, search = ''): AppRoute {
 
   if (cleanPath === '/' || cleanPath === '/timer') {
     return { screen: 'timer' };
+  }
+  if (cleanPath === '/solves') {
+    return { screen: 'solves' };
   }
   if (cleanPath === '/daily') {
     return { screen: 'leaderboard', scope: 'daily' };
