@@ -50,7 +50,9 @@ export function Cube3DPreview({
   const [totalSteps, setTotalSteps] = useState(0);
   const [tempo, setTempo] = useState<number>(1);
   const tempoRef = useRef<number>(1);
-  const [fullColor, setFullColor] = useState<boolean>(isScrambleMode || hasSetup);
+  const [fullColor, setFullColor] = useState<boolean>(
+    isScrambleMode || hasSetup || category === 'zbll' || category === 'pll'
+  );
 
   useEffect(() => {
     let cancelled = false;

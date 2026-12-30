@@ -45,8 +45,13 @@ export function parseAlgorithm(raw: string): ParsedMove[] {
 
   const moves: ParsedMove[] = [];
   for (const rawToken of tokens) {
-    // Normalize uppercase cube rotations X/Y/Z -> x/y/z
-    const token = rawToken.replace(/^([XYZ])/, (m) => m.toLowerCase());
+    // Normalize wide moves Rw/Lw/Uw/Dw/Fw/Bw -> r/l/u/d/f/b and uppercase cube rotations X/Y/Z -> x/y/z
+    let token = rawToken;
+    if (/^[RLUDFB]w/.test(token)) {
+      token = token[0].toLowerCase() + token.slice(2);
+    } else if (/^[XYZ]/.test(token)) {
+      token = token[0].toLowerCase() + token.slice(1);
+    }
     const match = token.match(/^([RLUDFBrludfbMESxyz])(2'?|'|2)?$/);
     if (!match) continue;
 
@@ -168,6 +173,7 @@ export class MatteRubik3DController {
   // Orbit camera spherical coordinates
   private theta = 0.62; // horizontal angle
   private phi = 1.08;   // vertical angle from +Y
+  private defaultPhi = 1.08;
   private radius = 8.6;
   private targetTheta = 0.62;
   private targetPhi = 1.08;
@@ -236,6 +242,13 @@ export class MatteRubik3DController {
     this.cubeRoot = new THREE.Group();
     this.scene.add(this.cubeRoot);
     this.buildCubies(options.category, options.fullColor);
+
+    // Higher top-down viewing angle for Last-Layer categories (ZBLL / PLL / OLL) so top stickers are crystal clear
+    if (options.category === 'zbll' || options.category === 'pll' || options.category === 'oll') {
+      this.defaultPhi = 0.86;
+      this.phi = 0.86;
+      this.targetPhi = 0.86;
+    }
 
     // Precompute exact snapshots:
     // If setupMoves is provided: start solved -> apply setupMoves -> then animate algorithm moves.
@@ -322,7 +335,7 @@ export class MatteRubik3DController {
       face: 'U' | 'D' | 'F' | 'R' | 'B' | 'L',
       y: number
     ): THREE.MeshStandardMaterial => {
-      if (fullColor || category === 'pll') return mats[face];
+      if (fullColor || category === 'pll' || category === 'zbll') return mats[face];
       if (category === 'oll') {
         // Highlight Yellow U stickers + subtle solved bottom 2 layers; mute U-layer side stickers
         if (face === 'U') return mats.U;
@@ -581,7 +594,7 @@ export class MatteRubik3DController {
 
   resetCamera() {
     this.targetTheta = 0.62;
-    this.targetPhi = 1.08;
+    this.targetPhi = this.defaultPhi;
   }
 
   dispose() {
