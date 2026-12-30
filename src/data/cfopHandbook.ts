@@ -71,13 +71,13 @@ export const CFOP_CATEGORIES: CfopCategoryMeta[] = [
   {
     key: 'zbll',
     shortLabel: 'ZBLL',
-    title: 'ZBLL Tinh chọn (7 tập OCLL: T, U, L, H, Pi, S, AS)',
-    subtitle: 'Giải trọn tầng cuối trong 1 công thức duy nhất khi 4 cạnh tầng trên đã định hướng đúng.',
-    totalCases: 42,
+    title: 'ZBLL đầy đủ (472 thế · 7 tập OCLL: T, U, L, H, Pi, S, AS)',
+    subtitle: 'Giải trọn tầng cuối trong 1 công thức duy nhất khi 4 cạnh tầng trên đã định hướng đúng (nguồn BestSiteEver).',
+    totalCases: 472,
     accentBg: 'bg-[#a855f7]',
     accentText: 'text-white',
     badgeBg: 'bg-[#f3e8ff]',
-    sourceUrl: 'https://speedcubedb.com/a/3x3/ZBLL',
+    sourceUrl: 'https://bestsiteever.net/zbll/',
   },
 ];
 
