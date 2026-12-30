@@ -18,19 +18,42 @@ import {
   SwitchCamera,
   Eye,
   Share2,
+  RotateCcw,
+  MessageCircle,
+  UserPlus,
+  Bell,
+  X,
 } from 'lucide-react';
 import { api, ensureFreshAccessToken } from '../lib/api';
 import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
 import { copyShareCardToClipboard, downloadShareCard } from '../lib/shareCard';
+import { playBeep } from '../lib/sound';
 import { useWcaTimer, type TimerPhase } from '../hooks/useWcaTimer';
 import { useSoloMedia } from '../hooks/useSoloMedia';
 import { CubeNet2D } from './CubeNet2D';
 import { LocalSoloView } from './LocalSoloView';
 import { SoloBroadcastCamCard } from './SoloBroadcastCamCard';
-import type { MatchHistoryDto, SoloRoomSnapshot, SolvePenalty, UserDto } from '../types/api';
+import { SoloChatPanel, SOLO_STICKER_PACK } from './SoloChatPanel';
+import { SoloFriendsPanel } from './SoloFriendsPanel';
+import type {
+  FriendItemDto,
+  FriendsOverviewDto,
+  MatchHistoryDto,
+  SoloChatMessage,
+  SoloRoomInvite,
+  SoloRoomSnapshot,
+  SolvePenalty,
+  UserDto,
+} from '../types/api';
 
-const QUICK_REACTIONS = ['🔥 Gắt', '👏 GG', '😱 Sub-10!'] as const;
+const QUICK_STICKERS = SOLO_STICKER_PACK.slice(0, 4);
+
+const EMPTY_FRIENDS: FriendsOverviewDto = {
+  friends: [],
+  incomingRequests: [],
+  outgoingRequests: [],
+};
 
 interface SoloBattleViewProps {
   user: UserDto | null;
@@ -71,14 +94,38 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const [myReaction, setMyReaction] = useState<string | null>(null);
   const [oppReaction, setOppReaction] = useState<string | null>(null);
 
+  // In-match chat state
+  const [chatMessages, setChatMessages] = useState<SoloChatMessage[]>([]);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [unreadChat, setUnreadChat] = useState(0);
+
+  // Rematch state
+  const [rematchFormat, setRematchFormat] = useState<'FIRST_TO_5' | 'BO5' | 'AO5'>('FIRST_TO_5');
+  const [rematchBusy, setRematchBusy] = useState(false);
+
+  // Friends & online invites state
+  const [friendsOverview, setFriendsOverview] = useState<FriendsOverviewDto>(EMPTY_FRIENDS);
+  const [friendsLoading, setFriendsLoading] = useState(false);
+  const [invitedUserIds, setInvitedUserIds] = useState<Record<string, boolean>>({});
+  const [incomingInvite, setIncomingInvite] = useState<SoloRoomInvite | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [addingOppFriend, setAddingOppFriend] = useState(false);
+
   const connRef = useRef<signalR.HubConnection | null>(null);
   const roomRef = useRef<SoloRoomSnapshot | null>(null);
+  const chatOpenRef = useRef<boolean>(true);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const myReactTimerRef = useRef<number | null>(null);
   const oppReactTimerRef = useRef<number | null>(null);
   roomRef.current = room;
+  chatOpenRef.current = chatOpen;
 
   const userId = user?.id ?? null;
+
+  const showNotice = useCallback((msg: string) => {
+    setNotice(msg);
+    window.setTimeout(() => setNotice((cur) => (cur === msg ? null : cur)), 4000);
+  }, []);
 
   const loadHistory = useCallback(async () => {
     if (!userId) return;
@@ -90,9 +137,23 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     }
   }, [userId]);
 
+  const loadFriends = useCallback(async () => {
+    if (!userId) return;
+    setFriendsLoading(true);
+    try {
+      const data = await api.getFriends();
+      setFriendsOverview(data);
+    } catch {
+      // ignore if offline
+    } finally {
+      setFriendsLoading(false);
+    }
+  }, [userId]);
+
   useEffect(() => {
     if (!userId) return;
     void loadHistory();
+    void loadFriends();
 
     const apiBase = import.meta.env.VITE_API_URL || '';
     const connection = new signalR.HubConnectionBuilder()
@@ -104,8 +165,25 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
     connection.on('RoomStateUpdated', (snapshot: SoloRoomSnapshot) => {
       setRoom(snapshot);
+      setRematchFormat(snapshot.format);
+      if (snapshot.chatMessages) {
+        setChatMessages(snapshot.chatMessages);
+      }
+      if (snapshot.status === 'IN_PROGRESS') {
+        setInvitedUserIds({});
+      }
       if (snapshot.status === 'FINISHED') {
         void loadHistory();
+      }
+    });
+
+    connection.on('RoomChatMessage', (msg: SoloChatMessage) => {
+      setChatMessages((prev) => {
+        if (prev.some((x) => x.id === msg.id)) return prev;
+        return [...prev.slice(-99), msg];
+      });
+      if (!chatOpenRef.current && msg.senderId.toLowerCase() !== userId.toLowerCase()) {
+        setUnreadChat((c) => c + 1);
       }
     });
 
@@ -121,13 +199,53 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       }
     });
 
+    connection.on('RoomInviteReceived', (invite: SoloRoomInvite) => {
+      setIncomingInvite(invite);
+      try {
+        playBeep(880, 120, 2);
+      } catch {
+        // ignore audio errors
+      }
+    });
+
+    connection.on('RoomInviteDeclined', (roomCode: string, friendUserId: string, friendName: string) => {
+      setInvitedUserIds((prev) => {
+        const next = { ...prev };
+        delete next[friendUserId];
+        return next;
+      });
+      showNotice(`${friendName} đã từ chối lời mời vào phòng #${roomCode}.`);
+    });
+
+    connection.on('FriendUpdated', () => {
+      void loadFriends();
+    });
+
+    connection.on('FriendPresenceChanged', (friendUserId: string, isOnline: boolean, inRoom: boolean) => {
+      setFriendsOverview((prev) => {
+        const updated = prev.friends.map((f) =>
+          f.userId.toLowerCase() === friendUserId.toLowerCase()
+            ? { ...f, isOnline, inRoom: isOnline && inRoom }
+            : f
+        );
+        updated.sort((a, b) => {
+          if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+          if (a.inRoom !== b.inRoom) return a.inRoom ? 1 : -1;
+          return a.displayName.localeCompare(b.displayName);
+        });
+        return { ...prev, friends: updated };
+      });
+    });
+
     connection.onreconnected(async () => {
       setConnected(true);
+      void loadFriends();
       const activeRoom = roomRef.current;
       if (activeRoom && activeRoom.status !== 'FINISHED') {
         try {
           const snap = await connection.invoke<SoloRoomSnapshot>('JoinRoom', activeRoom.roomCode);
           setRoom(snap);
+          if (snap.chatMessages) setChatMessages(snap.chatMessages);
           setError(null);
         } catch {
           setRoom(null);
@@ -142,10 +260,12 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       .then(async () => {
         setConnected(true);
         setError(null);
+        void loadFriends();
         if (initialWatchCode) {
           try {
             const snap = await connection.invoke<SoloRoomSnapshot>('WatchRoom', initialWatchCode);
             setRoom(snap);
+            if (snap.chatMessages) setChatMessages(snap.chatMessages);
             setIsSpectator(true);
           } catch (err) {
             setError(extractHubError(err, 'Không tìm thấy phòng để xem trực tiếp.'));
@@ -164,7 +284,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       connRef.current = null;
       setHubConn(null);
     };
-  }, [userId, loadHistory, initialWatchCode]);
+  }, [userId, loadHistory, loadFriends, initialWatchCode, showNotice]);
 
   const meInRoom =
     room && user
@@ -220,15 +340,111 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     }
   }, [soloMedia.remoteStream, soloMedia.speakerMuted]);
 
-  const handleSendReaction = useCallback(async (text: string) => {
+  const handleSendChatMessage = useCallback(async (content: string, kind: 'text' | 'sticker') => {
     const activeRoom = roomRef.current;
     if (!activeRoom || !connRef.current) return;
     try {
-      await connRef.current.invoke('SendReaction', activeRoom.roomCode, text);
-    } catch {
-      // ignore transient error
+      await connRef.current.invoke('SendChatMessage', activeRoom.roomCode, content, kind);
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể gửi tin nhắn.'));
     }
   }, []);
+
+  const handleRequestRematch = useCallback(async () => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    setRematchBusy(true);
+    setError(null);
+    try {
+      await connRef.current.invoke('RequestRematch', activeRoom.roomCode, rematchFormat);
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể yêu cầu đấu lại.'));
+    } finally {
+      setRematchBusy(false);
+    }
+  }, [rematchFormat]);
+
+  const handleCancelRematch = useCallback(async () => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    try {
+      await connRef.current.invoke('CancelRematch', activeRoom.roomCode);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleInviteFriend = useCallback(
+    async (friend: FriendItemDto) => {
+      if (!connRef.current) return;
+      setError(null);
+      try {
+        let targetRoomCode = roomRef.current?.roomCode;
+        // If not in a room yet, auto-create a room first then invite!
+        if (!targetRoomCode) {
+          const snap = await connRef.current.invoke<SoloRoomSnapshot>('CreateRoom', format);
+          setRoom(snap);
+          setRematchFormat(snap.format);
+          setChatMessages(snap.chatMessages ?? []);
+          targetRoomCode = snap.roomCode;
+        }
+        await connRef.current.invoke('InviteFriendToRoom', targetRoomCode, friend.userId);
+        setInvitedUserIds((prev) => ({ ...prev, [friend.userId]: true }));
+        showNotice(`Đã gửi lời mời vào phòng #${targetRoomCode} tới ${friend.displayName}!`);
+      } catch (err) {
+        setError(extractHubError(err, 'Không thể gửi lời mời tới bạn bè.'));
+      }
+    },
+    [format, showNotice]
+  );
+
+  const handleAcceptRoomInvite = useCallback(async () => {
+    if (!incomingInvite || !connRef.current) return;
+    setError(null);
+    try {
+      if (roomRef.current) {
+        soloMedia.stopAllMedia();
+        await connRef.current.invoke('LeaveRoom', roomRef.current.roomCode).catch(() => {});
+      }
+      const snap = await connRef.current.invoke<SoloRoomSnapshot>('JoinRoom', incomingInvite.roomCode);
+      setIsSpectator(false);
+      setRoom(snap);
+      setRematchFormat(snap.format);
+      setChatMessages(snap.chatMessages ?? []);
+      setIncomingInvite(null);
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể vào phòng được mời (phòng có thể đã đủ người hoặc đóng).'));
+      setIncomingInvite(null);
+    }
+  }, [incomingInvite, soloMedia]);
+
+  const handleDeclineRoomInvite = useCallback(async () => {
+    if (!incomingInvite || !connRef.current) {
+      setIncomingInvite(null);
+      return;
+    }
+    try {
+      await connRef.current.invoke('DeclineRoomInvite', incomingInvite.roomCode, incomingInvite.fromUserId);
+    } catch {
+      // ignore
+    } finally {
+      setIncomingInvite(null);
+    }
+  }, [incomingInvite]);
+
+  const handleAddOpponentAsFriend = useCallback(async () => {
+    if (!opponentInRoom) return;
+    setAddingOppFriend(true);
+    try {
+      const res = await api.sendFriendRequest({ targetUserId: opponentInRoom.userId });
+      showNotice(res.message);
+      await loadFriends();
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : 'Không thể gửi lời mời kết bạn.');
+    } finally {
+      setAddingOppFriend(false);
+    }
+  }, [opponentInRoom, loadFriends, showNotice]);
 
   const handlePhaseChange = useCallback((phase: TimerPhase) => {
     const activeRoom = roomRef.current;
@@ -270,6 +486,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     try {
       const snap = await connRef.current.invoke<SoloRoomSnapshot>('CreateRoom', format);
       setRoom(snap);
+      setRematchFormat(snap.format);
+      setChatMessages(snap.chatMessages ?? []);
+      setUnreadChat(0);
     } catch (err) {
       setError(extractHubError(err, 'Không thể tạo phòng.'));
     }
@@ -284,6 +503,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       const snap = await connRef.current.invoke<SoloRoomSnapshot>('JoinRoom', cleanedCode);
       setIsSpectator(false);
       setRoom(snap);
+      setRematchFormat(snap.format);
+      setChatMessages(snap.chatMessages ?? []);
+      setUnreadChat(0);
       setJoinCode('');
     } catch (err) {
       setError(extractHubError(err, 'Không thể vào phòng.'));
@@ -298,6 +520,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       const snap = await connRef.current.invoke<SoloRoomSnapshot>('WatchRoom', cleanedCode);
       setIsSpectator(true);
       setRoom(snap);
+      setChatMessages(snap.chatMessages ?? []);
       setJoinCode('');
     } catch (err) {
       setError(extractHubError(err, 'Không thể xem phòng này.'));
@@ -312,6 +535,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     }
     setIsSpectator(false);
     setRoom(null);
+    setChatMessages([]);
+    setUnreadChat(0);
+    setInvitedUserIds({});
   }
 
   function copyCode() {
@@ -411,16 +637,83 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     );
   }
 
+  const onlineAvailableFriends = friendsOverview.friends.filter((f) => f.isOnline && !f.inRoom);
+  const opponentIsFriend = Boolean(
+    opponentInRoom &&
+      friendsOverview.friends.some(
+        (f) => f.userId.toLowerCase() === opponentInRoom.userId.toLowerCase()
+      )
+  );
+  const opponentHasPendingReq = Boolean(
+    opponentInRoom &&
+      (friendsOverview.outgoingRequests.some(
+        (r) => r.userId.toLowerCase() === opponentInRoom.userId.toLowerCase()
+      ) ||
+        friendsOverview.incomingRequests.some(
+          (r) => r.userId.toLowerCase() === opponentInRoom.userId.toLowerCase()
+        ))
+  );
+  const rematchVotes = room?.rematchVotes ?? [];
+  const leftUserIds = room?.leftUserIds ?? [];
+  const myRematchVoted = Boolean(
+    user && rematchVotes.some((id) => id.toLowerCase() === user.id.toLowerCase())
+  );
+  const oppRematchVoted = Boolean(
+    opponentInRoom &&
+      rematchVotes.some((id) => id.toLowerCase() === opponentInRoom.userId.toLowerCase())
+  );
+  const opponentLeftRoom = Boolean(
+    opponentInRoom &&
+      leftUserIds.some((id) => id.toLowerCase() === opponentInRoom.userId.toLowerCase())
+  );
+
   return (
     <div className="space-y-4">
       {!room && modeSwitcher}
+      {incomingInvite && (
+        <div className="neo-card p-3.5 bg-[#fef08a] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="p-2 rounded-xl bg-[#ef4444] text-white border-2 border-zinc-900 shrink-0 animate-bounce">
+              <Bell className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-black uppercase text-zinc-900">
+                Lời mời Solo 1v1 từ {incomingInvite.fromDisplayName}
+              </div>
+              <div className="text-[11px] font-bold text-zinc-700 font-mono">
+                Phòng #{incomingInvite.roomCode} • {incomingInvite.format.replaceAll('_', ' ')}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleAcceptRoomInvite()}
+              className="neo-btn bg-[#22c55e] text-zinc-950 px-3.5 py-1.5 text-xs inline-flex items-center gap-1"
+            >
+              <Swords className="w-3.5 h-3.5" /> Chấp nhận &amp; Vào phòng
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDeclineRoomInvite()}
+              className="neo-btn bg-white text-zinc-900 px-3 py-1.5 text-xs inline-flex items-center gap-1"
+            >
+              <X className="w-3.5 h-3.5" /> Từ chối
+            </button>
+          </div>
+        </div>
+      )}
+      {notice && (
+        <div className="neo-card p-3 bg-[#dcfce7] text-xs font-bold text-emerald-900">{notice}</div>
+      )}
       {error && (
         <div className="neo-card p-3.5 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">{error}</div>
       )}
 
       {!room ? (
-        /* Lobby: Create or Join Room */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        /* Lobby: Create or Join Room + Friends & Online Invite */
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="neo-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-black flex items-center gap-2">
@@ -503,6 +796,17 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
               </div>
             </form>
           </div>
+          </div>
+
+          <SoloFriendsPanel
+            overview={friendsOverview}
+            loading={friendsLoading}
+            connected={connected}
+            invitedUserIds={invitedUserIds}
+            onRefresh={loadFriends}
+            onInviteFriend={handleInviteFriend}
+            inviteButtonLabel="Mời đấu"
+          />
         </div>
       ) : isSpectator ? (
         /* Spectator Live Broadcast View */
@@ -621,6 +925,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
             {/* Center: Format, Round & Room Code */}
             <div className="flex flex-col items-center text-center order-first sm:order-none w-full sm:w-auto">
               <div className="text-[11px] font-black tracking-wider uppercase text-[#facc15]">
+                {(room.matchNumber ?? 1) > 1 ? `TRẬN #${room.matchNumber} • ` : ''}
                 {isRoomAo5 ? 'AO5 (WCA)' : room.format.replaceAll('_', ' ')} • VÁN{' '}
                 {isRoomAo5 ? `${Math.min(room.currentRound, 5)}/5` : room.currentRound}
               </div>
@@ -694,18 +999,55 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
             {/* Center Arena (6 cols on desktop, full width below cams on mobile) */}
             <div className="col-span-2 lg:col-span-6 lg:order-2 flex flex-col">
               {room.status === 'WAITING' ? (
-                <div className="neo-card-yellow p-8 text-center flex-1 flex flex-col items-center justify-center space-y-3">
+                <div className="neo-card-yellow p-6 md:p-8 text-center flex-1 flex flex-col items-center justify-center space-y-3">
                   <div className="text-sm font-black uppercase">Đang chờ đối thủ vào phòng...</div>
                   <div className="text-4xl font-mono font-black tracking-widest">{room.roomCode}</div>
                   <p className="text-xs font-bold text-zinc-700 max-w-md">
-                    Gửi mã trên cho bạn bè để bắt đầu trận Solo 1v1! Bạn có thể bật sẵn Cam &amp; Mic ở thanh điều khiển bên dưới để test trước.
+                    Gửi mã trên cho bạn bè hoặc mời trực tiếp bạn đang Online bên dưới để bắt đầu trận Solo 1v1!
                   </p>
+
+                  {onlineAvailableFriends.length > 0 && (
+                    <div className="w-full max-w-md pt-2 border-t-2 border-zinc-900/20 space-y-2">
+                      <div className="text-[11px] font-black uppercase text-zinc-800">
+                        Mời nhanh bạn đang Online ({onlineAvailableFriends.length})
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        {onlineAvailableFriends.slice(0, 8).map((friend) => {
+                          const invited = Boolean(invitedUserIds[friend.userId]);
+                          return (
+                            <button
+                              key={friend.userId}
+                              type="button"
+                              disabled={invited}
+                              onClick={() => void handleInviteFriend(friend)}
+                              className={`px-2.5 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer ${
+                                invited
+                                  ? 'bg-[#dcfce7] text-emerald-800'
+                                  : 'bg-white hover:bg-[#22c55e] text-zinc-900'
+                              }`}
+                            >
+                              <span className="w-2 h-2 rounded-full bg-[#22c55e] border border-zinc-900" />
+                              <span>{friend.displayName}</span>
+                              {invited ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                              ) : (
+                                <Swords className="w-3.5 h-3.5 text-[#ef4444]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="neo-card p-4 md:p-5 flex-1 flex flex-col items-center justify-between gap-3 md:gap-4">
                   {room.status === 'FINISHED' ? (
-                    <div className="py-8 text-center space-y-3 my-auto">
+                    <div className="py-5 text-center space-y-3 my-auto w-full max-w-md">
                       <Trophy className="w-12 h-12 mx-auto text-[#facc15]" />
+                      <div className="inline-block px-2.5 py-0.5 rounded-full bg-zinc-900 text-[#facc15] text-[10px] font-black uppercase">
+                        Trận #{room.matchNumber ?? 1} • {room.format.replaceAll('_', ' ')}
+                      </div>
                       <h3 className="text-2xl font-black">
                         {room.winnerId === user.id
                           ? 'CHÚC MỪNG! BẠN ĐÃ CHIẾN THẮNG!'
@@ -724,9 +1066,88 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                           </p>
                         </div>
                       )}
-                      <button onClick={handleLeaveRoom} className="neo-btn bg-[#3b82f6] text-white px-5 py-2 text-xs">
-                        Quay lại sảnh Solo
-                      </button>
+
+                      {/* Rematch Panel */}
+                      <div className="p-3 rounded-xl bg-zinc-50 border-2 border-zinc-900 space-y-2.5">
+                        {opponentLeftRoom ? (
+                          <div className="text-xs font-black text-red-700">
+                            {opponentInRoom?.displayName ?? 'Đối thủ'} đã rời phòng — không thể đấu lại.
+                          </div>
+                        ) : (
+                          <>
+                            {oppRematchVoted && !myRematchVoted && (
+                              <div className="px-2.5 py-1.5 rounded-lg bg-[#fef08a] border-2 border-zinc-900 text-xs font-black text-zinc-900 animate-pulse">
+                                🔥 {opponentInRoom?.displayName} muốn đấu lại ngay!
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-center gap-1.5">
+                              {(['FIRST_TO_5', 'BO5', 'AO5'] as const).map((opt) => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  disabled={myRematchVoted}
+                                  onClick={() => setRematchFormat(opt)}
+                                  className={`px-2 py-1 rounded-lg border-2 border-zinc-900 text-[11px] font-black cursor-pointer ${
+                                    rematchFormat === opt
+                                      ? 'bg-[#facc15] text-zinc-950'
+                                      : 'bg-white text-zinc-700'
+                                  }`}
+                                >
+                                  {opt === 'FIRST_TO_5' ? 'FT5' : opt}
+                                </button>
+                              ))}
+                            </div>
+
+                            {myRematchVoted ? (
+                              <div className="flex flex-wrap items-center justify-center gap-2">
+                                <span className="text-xs font-black text-emerald-700">
+                                  ✓ Đã sẵn sàng (1/2) — Đang chờ {opponentInRoom?.displayName}...
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCancelRematch()}
+                                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-zinc-200 border-2 border-zinc-900 text-[11px] font-black cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={rematchBusy}
+                                onClick={() => void handleRequestRematch()}
+                                className="neo-btn w-full bg-[#22c55e] text-zinc-950 py-2.5 text-xs flex items-center justify-center gap-1.5"
+                              >
+                                <RotateCcw className="w-4 h-4" />
+                                {oppRematchVoted
+                                  ? 'Chấp nhận đấu lại ngay!'
+                                  : 'Đấu lại ngay (giữ nguyên phòng)'}
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        {opponentInRoom && !opponentIsFriend && !opponentHasPendingReq && (
+                          <button
+                            type="button"
+                            disabled={addingOppFriend}
+                            onClick={() => void handleAddOpponentAsFriend()}
+                            className="neo-btn bg-[#facc15] text-zinc-950 px-3.5 py-2 text-xs inline-flex items-center gap-1.5"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            Kết bạn với {opponentInRoom.displayName}
+                          </button>
+                        )}
+                        <button
+                          onClick={handleLeaveRoom}
+                          className="neo-btn bg-[#3b82f6] text-white px-4 py-2 text-xs"
+                        >
+                          Quay lại sảnh Solo
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <>
@@ -895,18 +1316,39 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
               )}
             </div>
 
-            {/* Quick Reactions */}
+            {/* Quick Stickers & Chat Toggle */}
             <div className="flex flex-wrap items-center gap-1.5">
-              {QUICK_REACTIONS.map((label) => (
+              {QUICK_STICKERS.map((item) => (
                 <button
-                  key={label}
+                  key={item.id}
                   type="button"
-                  onClick={() => void handleSendReaction(label)}
+                  onClick={() => void handleSendChatMessage(item.label, 'sticker')}
                   className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-white/15 text-xs font-extrabold text-white cursor-pointer transition-transform"
                 >
-                  {label}
+                  {item.label}
                 </button>
               ))}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setChatOpen((o) => {
+                    if (!o) setUnreadChat(0);
+                    return !o;
+                  });
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer ${
+                  chatOpen ? 'bg-[#3b82f6] text-white' : 'bg-[#facc15] text-zinc-950'
+                }`}
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                Chat
+                {unreadChat > 0 && !chatOpen && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#ef4444] text-white text-[10px]">
+                    {unreadChat}
+                  </span>
+                )}
+              </button>
             </div>
 
             {/* Leave Room */}
@@ -918,6 +1360,15 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
               <LogOut className="w-3.5 h-3.5" /> Rời phòng
             </button>
           </div>
+
+          {/* In-Match Chat & Icon Pack */}
+          {chatOpen && (
+            <SoloChatPanel
+              messages={chatMessages}
+              currentUserId={user.id}
+              onSendMessage={handleSendChatMessage}
+            />
+          )}
 
           {/* Rounds Log */}
           {room.rounds.length > 0 && (

@@ -9,6 +9,7 @@ import type {
   AuthResponse,
   DailyChallengeStateDto,
   DailySolveItemDto,
+  FriendsOverviewDto,
   GlobalLeaderboardEntryDto,
   LlComboSolveDto,
   LlComboStateResponse,
@@ -21,6 +22,7 @@ import type {
   SolvePenalty,
   ThemeSettingDto,
   UserDto,
+  UserSearchItemDto,
 } from '../types/api';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -292,6 +294,28 @@ export const api = {
   // Solo Match History
   getMatchHistory: () =>
     cachedGet('matches:history', 30_000, () => request<MatchHistoryDto[]>('/api/matches/history')),
+
+  // Friends & Online Invites
+  getFriends: () => request<FriendsOverviewDto>('/api/friends'),
+  searchUsers: (q: string) =>
+    request<UserSearchItemDto[]>(`/api/friends/search?q=${encodeURIComponent(q.trim())}`),
+  sendFriendRequest: (body: { targetUserId?: string; username?: string }) =>
+    request<{ status: string; message: string }>('/api/friends/request', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  acceptFriendRequest: (friendshipId: string) =>
+    request<{ status: string }>(`/api/friends/requests/${friendshipId}/accept`, {
+      method: 'POST',
+    }),
+  declineFriendRequest: (friendshipId: string) =>
+    request<void>(`/api/friends/requests/${friendshipId}/decline`, {
+      method: 'POST',
+    }),
+  removeFriend: (friendUserId: string) =>
+    request<void>(`/api/friends/${friendUserId}`, {
+      method: 'DELETE',
+    }),
 
   // Admin
   getAdminDashboard: (search?: string) =>

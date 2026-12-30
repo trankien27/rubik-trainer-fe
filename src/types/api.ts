@@ -119,6 +119,23 @@ export interface SoloRoundRecord {
   winnerId: string | null;
 }
 
+export interface SoloChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  kind: 'text' | 'sticker' | 'system';
+  sentAtUtc: string;
+}
+
+export interface SoloRoomInvite {
+  roomCode: string;
+  format: 'FIRST_TO_5' | 'BO5' | 'AO5';
+  fromUserId: string;
+  fromDisplayName: string;
+  sentAtUtc: string;
+}
+
 export interface SoloRoomSnapshot {
   roomCode: string;
   format: 'FIRST_TO_5' | 'BO5' | 'AO5';
@@ -132,6 +149,45 @@ export interface SoloRoomSnapshot {
   p2Ao5Ms: number | null;
   rounds: SoloRoundRecord[];
   spectatorCount?: number;
+  matchNumber?: number;
+  rematchVotes?: string[];
+  leftUserIds?: string[];
+  chatMessages?: SoloChatMessage[];
+}
+
+export interface FriendItemDto {
+  userId: string;
+  username: string;
+  displayName: string;
+  isOnline: boolean;
+  inRoom: boolean;
+  soloWins: number;
+  soloLosses: number;
+  bestSingleMs: number | null;
+  since: string;
+}
+
+export interface FriendRequestItemDto {
+  friendshipId: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  isOnline: boolean;
+  createdAt: string;
+}
+
+export interface FriendsOverviewDto {
+  friends: FriendItemDto[];
+  incomingRequests: FriendRequestItemDto[];
+  outgoingRequests: FriendRequestItemDto[];
+}
+
+export interface UserSearchItemDto {
+  userId: string;
+  username: string;
+  displayName: string;
+  isOnline: boolean;
+  relationStatus: 'NONE' | 'FRIEND' | 'PENDING_OUT' | 'PENDING_IN';
 }
 
 export interface MatchHistoryDto {
