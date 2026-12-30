@@ -19,6 +19,9 @@ import {
   X,
   Pin,
   PinOff,
+  ChevronDown,
+  Dumbbell,
+  Layers,
 } from 'lucide-react';
 import {
   api,
@@ -189,6 +192,7 @@ export default function App() {
   const isAdmin = user?.role === USER_ROLE.ADMIN && roleMode === 'admin';
   const [showAuth, setShowAuth] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [practiceMenuOpen, setPracticeMenuOpen] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_PINNED_KEY) === '1';
@@ -549,7 +553,28 @@ export default function App() {
   const isDailyActive = route.screen === 'leaderboard' && route.scope === 'daily';
   const isLeaderboardActive = route.screen === 'leaderboard' && route.scope !== 'daily';
   const isComboActive = route.screen === 'handbook' && route.subview === 'combo';
-  const isCfopActive = route.screen === 'handbook' && route.subview !== 'combo';
+  const isZbllActive = route.screen === 'handbook' && route.subview !== 'combo' && route.category === 'zbll';
+  const isCfopActive = route.screen === 'handbook' && route.subview !== 'combo' && route.category !== 'zbll';
+
+  const practiceItems: Array<{
+    id: string;
+    label: string;
+    path: string;
+    active: boolean;
+    icon: typeof Timer;
+    badge?: string;
+  }> = [
+    { id: 'cfop', label: 'Cẩm nang CFOP', path: ROUTES.cfop, active: isCfopActive, icon: BookOpen },
+    { id: 'zbll', label: 'Công thức ZBLL', path: ROUTES.cfopCategory('zbll'), active: isZbllActive, icon: Layers, badge: 'Mới' },
+    { id: 'daily-oll-pll', label: 'OLL + PLL Daily', path: ROUTES.cfopDaily, active: route.screen === 'daily-oll-pll', icon: Sparkles },
+    { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame },
+    { id: 'splits', label: 'Đo 4 pha CFOP', path: ROUTES.cfopSplits, active: route.screen === 'cfop-splits', icon: BarChart3 },
+    { id: 'cfop-lab', label: 'CFOP Lab', path: ROUTES.cfopLab, active: route.screen === 'cfop-lab', icon: FlaskConical },
+    { id: 'solves', label: 'Quản lý lượt giải', path: ROUTES.solves, active: route.screen === 'solves', icon: ListOrdered },
+    { id: 'analytics', label: 'Phân tích người chơi', path: ROUTES.analytics, active: route.screen === 'analytics', icon: Activity },
+  ];
+
+  const isAnyPracticeActive = practiceItems.some((item) => item.active);
 
   const sidebarGroups: Array<{
     label: string;
@@ -563,19 +588,6 @@ export default function App() {
       dot?: boolean;
     }>;
   }> = [
-    {
-      label: 'Luyện tập',
-      items: [
-        { id: 'timer', label: 'WCA Timer', path: ROUTES.timer, active: route.screen === 'timer', icon: Timer },
-        { id: 'solves', label: 'Quản lý lượt giải', path: ROUTES.solves, active: route.screen === 'solves', icon: ListOrdered },
-        { id: 'analytics', label: 'Phân tích người chơi', path: ROUTES.analytics, active: route.screen === 'analytics', icon: Activity, badge: 'Mới' },
-        { id: 'cfop', label: 'Cẩm nang CFOP', path: ROUTES.cfop, active: isCfopActive, icon: BookOpen },
-        { id: 'daily-oll-pll', label: 'OLL + PLL Daily', path: ROUTES.cfopDaily, active: route.screen === 'daily-oll-pll', icon: Sparkles, badge: 'Mới' },
-        { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame },
-        { id: 'splits', label: 'Đo 4 pha CFOP', path: ROUTES.cfopSplits, active: route.screen === 'cfop-splits', icon: BarChart3 },
-        { id: 'cfop-lab', label: 'CFOP Lab', path: ROUTES.cfopLab, active: route.screen === 'cfop-lab', icon: FlaskConical, badge: 'Mới' },
-      ],
-    },
     {
       label: 'Thi đấu & Xếp hạng',
       items: [
@@ -667,6 +679,85 @@ export default function App() {
 
             {/* Grouped Feature Tabs */}
             <nav className="space-y-3.5">
+              {/* Main: WCA Timer + Collapsible Luyện tập Hub */}
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => go(ROUTES.timer)}
+                  title="WCA Timer"
+                  className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-3 py-2 ${
+                    route.screen === 'timer' ? 'is-active' : ''
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Timer className="w-4 h-4 shrink-0" />
+                    <span
+                      className={`transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] truncate ${
+                        sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
+                      }`}
+                    >
+                      WCA Timer
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPracticeMenuOpen((o) => !o)}
+                  title="Luyện tập (CFOP, ZBLL, Combo, Lab, Phân tích)"
+                  className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-3 py-2 ${
+                    isAnyPracticeActive ? 'is-active' : ''
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Dumbbell className="w-4 h-4 shrink-0" />
+                    <span
+                      className={`transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] truncate ${
+                        sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
+                      }`}
+                    >
+                      Luyện tập
+                    </span>
+                  </span>
+                  {sidebarExpanded && (
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                        practiceMenuOpen || isAnyPracticeActive ? 'rotate-180' : ''
+                      }`}
+                    />
+                  )}
+                </button>
+
+                {sidebarExpanded && (practiceMenuOpen || isAnyPracticeActive) && (
+                  <div className="pl-3 ml-2 border-l-2 border-zinc-300/60 space-y-1 pt-0.5">
+                    {practiceItems.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => go(item.path)}
+                          title={item.label}
+                          className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-2.5 py-1.5 ${
+                            item.active ? 'is-active' : ''
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Icon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {item.badge && !item.active && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-purple-500/15 text-purple-600 shrink-0">
+                              {item.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               {sidebarGroups.map((group) => (
                 <div key={group.label} className="space-y-1">
                   <div className="h-4 flex items-center px-2.5 overflow-hidden">
@@ -850,6 +941,46 @@ export default function App() {
                 </button>
               </div>
               <nav className="space-y-4">
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => go(ROUTES.timer)}
+                    className={`app-nav-pill w-full px-3 py-2 text-xs flex items-center gap-2.5 ${
+                      route.screen === 'timer' ? 'is-active' : ''
+                    }`}
+                  >
+                    <Timer className="w-4 h-4 shrink-0" />
+                    <span>WCA Timer</span>
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <div className="px-2 text-[10px] font-black uppercase tracking-wider text-zinc-500">
+                    Luyện tập
+                  </div>
+                  {practiceItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => go(item.path)}
+                        className={`app-nav-pill w-full px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                          item.active ? 'is-active' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span>{item.label}</span>
+                        </span>
+                        {item.badge && !item.active && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-purple-500/15 text-purple-600">
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
                 {sidebarGroups.map((group) => (
                   <div key={group.label} className="space-y-1">
                     <div className="px-2 text-[10px] font-black uppercase tracking-wider text-zinc-500">
@@ -1034,12 +1165,12 @@ export default function App() {
             <Trophy className="w-3.5 h-3.5 shrink-0" /> BXH
           </button>
           <button
-            onClick={() => navigate(ROUTES.cfop)}
+            onClick={() => setMobileMenuOpen(true)}
             className={`app-nav-pill py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
-              route.screen === 'handbook' ? 'is-active' : ''
+              isAnyPracticeActive ? 'is-active' : ''
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" /> CFOP
+            <Dumbbell className="w-3.5 h-3.5 shrink-0" /> Luyện tập
           </button>
           {isAdmin && (
             <button

@@ -485,7 +485,7 @@ export function HandbookView({
             <div className="px-2.5 py-1 rounded-xl bg-[#fef08a] border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 tab-nums">
               <Sparkles className="w-3.5 h-3.5" />
               <span>
-                CFOP: {totalLearnedAll}/{totalCasesAll}
+                CFOP + ZBLL: {totalLearnedAll}/{totalCasesAll}
               </span>
             </div>
             {activeLearned > 0 && (
