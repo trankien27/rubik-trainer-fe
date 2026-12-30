@@ -1,5 +1,6 @@
 export type UiThemeId =
   | 'stripe'
+  | 'linear'
   | 'bento'
   | 'obsidian'
   | 'swiss'
@@ -28,6 +29,14 @@ export const UI_THEMES: UiThemeMeta[] = [
     description: 'Nền trắng sáng sạch kiểu Apple/Stripe, đổ bóng đa tầng siêu nhẹ, chữ mực sâu sắc nét và nhiều khoảng trắng.',
     mode: 'light',
     swatches: ['#f7f8fa', '#ffffff', '#0071e3'],
+  },
+  {
+    id: 'linear',
+    name: 'Linear Minimal (Đen than)',
+    tagline: 'Tối giản • Phẳng & Sạch',
+    description: 'Nền sáng tối giản kiểu Linear/Vercel, nút chủ đạo đen than phẳng #111827 không chói, tab phụ trắng viền mảnh.',
+    mode: 'light',
+    swatches: ['#f6f7f9', '#ffffff', '#111827'],
   },
   {
     id: 'bento',
