@@ -812,15 +812,22 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
   return (
     <div className="space-y-4">
-      {/* Top Mode Switcher + Realtime Status Bar (only outside room) */}
+      {/* Top Mode Switcher (only outside room) */}
       {!room && (
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="neo-card-sm p-1 inline-flex items-center gap-1">
+          <div
+            className="p-1 rounded-xl inline-flex items-center gap-1"
+            style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
+          >
             <button
               type="button"
               onClick={() => setSoloMode('online')}
-              className="neo-btn px-4 py-2 text-xs flex items-center gap-1.5 text-white"
-              style={{ background: 'var(--rt-accent)', borderColor: 'transparent' }}
+              className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={{
+                background: 'var(--rt-surface)',
+                color: 'var(--rt-text)',
+                boxShadow: 'var(--rt-shadow-sm)',
+              }}
             >
               <Globe className="w-3.5 h-3.5" /> Solo Online
             </button>
@@ -833,42 +840,17 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
               <Monitor className="w-3.5 h-3.5" /> Cùng 1 máy (2 người)
             </button>
           </div>
-
-          <div
-            className={`px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border ${
-              connected
-                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/25'
-                : connectionState === 'reconnecting'
-                  ? 'bg-amber-500/10 text-amber-600 border-amber-500/25'
-                  : 'bg-rose-500/10 text-rose-600 border-rose-500/25'
-            }`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                connected
-                  ? 'bg-emerald-500 animate-pulse'
-                  : connectionState === 'reconnecting'
-                    ? 'bg-amber-500 animate-pulse'
-                    : 'bg-rose-500'
-              }`}
-            />
-            {connected
-              ? 'Realtime WebSocket Live'
-              : connectionState === 'reconnecting'
-                ? 'Đang kết nối lại...'
-                : 'Ngoại tuyến'}
-          </div>
         </div>
       )}
 
       {/* Alerts & Status Banners */}
       {connectionState !== 'connected' && (
-        <div className="rounded-2xl bg-amber-50/90 backdrop-blur-md border border-amber-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-amber-900">
+        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-amber-900">
           <span className="inline-flex items-center gap-1.5">
             <WifiOff className="w-4 h-4 text-amber-600" />
             {connectionState === 'reconnecting'
-              ? 'Đang kết nối lại máy chủ Realtime...'
-              : 'Mất kết nối máy chủ Realtime.'}
+              ? 'Đang kết nối lại...'
+              : 'Mất kết nối mạng.'}
           </span>
           {connectionState === 'disconnected' && (
             <button
@@ -924,7 +906,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       Đấu trường Solo 1v1
                     </h2>
                     <p className="text-xs font-medium mt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
-                      Tạo Custom Lobby · Chọn bên &amp; Khán giả · Chung Scramble thời gian thực
+                      Tạo phòng chờ · Chọn bên &amp; khán giả · Thi đấu trực tiếp cùng bạn bè
                     </p>
                   </div>
                 </div>
@@ -947,17 +929,28 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                         key={opt.id}
                         type="button"
                         onClick={() => setFormat(opt.id as 'FIRST_TO_5' | 'BO5' | 'AO5')}
-                        className="neo-btn p-3 text-left"
+                        className="p-3 rounded-xl text-left cursor-pointer transition-all"
                         style={
                           active
-                            ? { background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }
-                            : { background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }
+                            ? {
+                                background: 'var(--rt-surface)',
+                                color: 'var(--rt-text)',
+                                border: '1.5px solid var(--rt-accent)',
+                                boxShadow: 'var(--rt-shadow-sm)',
+                              }
+                            : {
+                                background: 'var(--rt-surface-soft)',
+                                color: 'var(--rt-text-muted)',
+                                border: 'var(--rt-border-subtle)',
+                              }
                         }
                       >
-                        <div className="text-xs font-extrabold">{opt.label}</div>
+                        <div className="text-xs font-extrabold" style={{ color: active ? 'var(--rt-text)' : undefined }}>
+                          {opt.label}
+                        </div>
                         <div
                           className="text-[10.5px] font-medium mt-0.5"
-                          style={{ color: active ? 'rgba(255,255,255,0.85)' : 'var(--rt-text-muted)' }}
+                          style={{ color: 'var(--rt-text-muted)' }}
                         >
                           {opt.sub}
                         </div>
@@ -974,7 +967,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 className="neo-btn w-full py-3 font-extrabold text-sm"
                 style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
               >
-                Tạo phòng Lobby &amp; Lấy mã mời
+                Tạo phòng &amp; Lấy mã mời
               </button>
 
               {/* Soft Divider */}
@@ -1648,7 +1641,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 className="neo-btn px-3 py-1.5 text-xs inline-flex items-center gap-1"
                 style={{ background: 'var(--rt-surface)', color: 'var(--rt-text)' }}
               >
-                <Share2 className="w-3.5 h-3.5" style={{ color: 'var(--rt-accent)' }} /> {shareDone ? 'Đã xuất ảnh' : 'Share Card'}
+                <Share2 className="w-3.5 h-3.5" style={{ color: 'var(--rt-accent)' }} /> {shareDone ? 'Đã xuất ảnh' : 'Chia sẻ ảnh'}
               </button>
               <button
                 onClick={() => void handleLeaveRoom()}

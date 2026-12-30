@@ -172,7 +172,7 @@ export function SoloFriendsPanel({
           className="py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors"
           style={
             tab === 'friends'
-              ? { background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+              ? { background: 'var(--rt-surface)', color: 'var(--rt-text)', boxShadow: 'var(--rt-shadow-sm)' }
               : { color: 'var(--rt-text-muted)' }
           }
         >
@@ -184,7 +184,7 @@ export function SoloFriendsPanel({
           className="py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors inline-flex items-center justify-center gap-1"
           style={
             tab === 'requests'
-              ? { background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+              ? { background: 'var(--rt-surface)', color: 'var(--rt-text)', boxShadow: 'var(--rt-shadow-sm)' }
               : { color: 'var(--rt-text-muted)' }
           }
         >
@@ -201,7 +201,7 @@ export function SoloFriendsPanel({
           className="py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors inline-flex items-center justify-center gap-1"
           style={
             tab === 'search'
-              ? { background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
+              ? { background: 'var(--rt-surface)', color: 'var(--rt-text)', boxShadow: 'var(--rt-shadow-sm)' }
               : { color: 'var(--rt-text-muted)' }
           }
         >
