@@ -71,7 +71,7 @@ export const CFOP_CATEGORIES: CfopCategoryMeta[] = [
   {
     key: 'zbll',
     shortLabel: 'ZBLL',
-    title: 'ZBLL đầy đủ (472 thế · 7 tập OCLL: T, U, L, H, Pi, S, AS)',
+    title: 'ZBLL đầy đủ (472 trường hợp · 7 nhóm OCLL: T, U, L, H, Pi, S, AS)',
     subtitle: 'Giải trọn tầng cuối trong 1 công thức duy nhất khi 4 cạnh tầng trên đã định hướng đúng (nguồn BestSiteEver).',
     totalCases: 472,
     accentBg: 'bg-[#a855f7]',

@@ -6,7 +6,7 @@ import type { CfopGroup } from './cfopHandbook';
 export const ZBLL_GROUPS: CfopGroup[] = [
   {
     "id": "zbll-T",
-    "title": "ZBLL T — Tập T (72 thế)",
+    "title": "ZBLL T — Nhóm T",
     "section": "ZBLL T",
     "cases": [
       {
@@ -589,7 +589,7 @@ export const ZBLL_GROUPS: CfopGroup[] = [
   },
   {
     "id": "zbll-U",
-    "title": "ZBLL U — Tập U (72 thế)",
+    "title": "ZBLL U — Nhóm U",
     "section": "ZBLL U",
     "cases": [
       {
@@ -1172,7 +1172,7 @@ export const ZBLL_GROUPS: CfopGroup[] = [
   },
   {
     "id": "zbll-L",
-    "title": "ZBLL L — Tập L (72 thế)",
+    "title": "ZBLL L — Nhóm L",
     "section": "ZBLL L",
     "cases": [
       {
@@ -1755,7 +1755,7 @@ export const ZBLL_GROUPS: CfopGroup[] = [
   },
   {
     "id": "zbll-H",
-    "title": "ZBLL H — Tập H (40 thế)",
+    "title": "ZBLL H — Nhóm H",
     "section": "ZBLL H",
     "cases": [
       {
@@ -2082,7 +2082,7 @@ export const ZBLL_GROUPS: CfopGroup[] = [
   },
   {
     "id": "zbll-Pi",
-    "title": "ZBLL Pi — Tập Pi (72 thế)",
+    "title": "ZBLL Pi — Nhóm Pi",
     "section": "ZBLL Pi",
     "cases": [
       {
@@ -2665,7 +2665,7 @@ export const ZBLL_GROUPS: CfopGroup[] = [
   },
   {
     "id": "zbll-S",
-    "title": "ZBLL S — Tập Sune (72 thế)",
+    "title": "ZBLL S — Nhóm Sune",
     "section": "ZBLL S",
     "cases": [
       {
@@ -3248,7 +3248,7 @@ export const ZBLL_GROUPS: CfopGroup[] = [
   },
   {
     "id": "zbll-AS",
-    "title": "ZBLL AS — Tập Anti-Sune (72 thế)",
+    "title": "ZBLL AS — Nhóm Anti-Sune",
     "section": "ZBLL AS",
     "cases": [
       {
