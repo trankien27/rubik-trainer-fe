@@ -40,6 +40,18 @@ import { hasUnseenWhatsNew, markWhatsNewSeen } from './data/whatsNew';
 import { ROUTES, useAppRoute } from './lib/router';
 import { TimerView } from './components/TimerView';
 import { AuthModal, type LoginRoleMode } from './components/AuthModal';
+import { GlobalInviteToast } from './components/GlobalInviteToast';
+import { RealtimeProvider, useRealtime } from './contexts/RealtimeContext';
+
+function SoloNavBadge() {
+  const { soloBadgeCount } = useRealtime();
+  if (soloBadgeCount <= 0) return null;
+  return (
+    <span className="px-1.5 py-0.2 rounded-full bg-[#ef4444] text-white text-[9px] font-black shrink-0">
+      {soloBadgeCount}
+    </span>
+  );
+}
 
 const LeaderboardView = lazy(() =>
   import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView }))
@@ -615,6 +627,8 @@ export default function App() {
   ];
 
   return (
+    <RealtimeProvider userId={user?.id ?? null}>
+    <GlobalInviteToast onAcceptAndNavigate={() => navigate(ROUTES.solo)} />
     <div className="min-h-screen flex flex-col md:flex-row">
       {/* Desktop Left Sidebar — Pattern 4: Hover-to-Peek + Pin (Arc / Figma style) */}
       <div
@@ -791,6 +805,7 @@ export default function App() {
                             {item.label}
                           </span>
                         </span>
+                        {item.id === 'solo' && <SoloNavBadge />}
                         {item.dot && (
                           <span
                             className={`flex h-2 w-2 shrink-0 ${
@@ -1154,7 +1169,7 @@ export default function App() {
               route.screen === 'solo' ? 'is-active' : ''
             }`}
           >
-            <Swords className="w-3.5 h-3.5 shrink-0" /> Solo
+            <Swords className="w-3.5 h-3.5 shrink-0" /> Solo <SoloNavBadge />
           </button>
           <button
             onClick={() => navigate(ROUTES.daily)}
@@ -1205,5 +1220,6 @@ export default function App() {
         />
       )}
     </div>
+    </RealtimeProvider>
   );
 }

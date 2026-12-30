@@ -153,6 +153,7 @@ export interface SoloRoomSnapshot {
   rematchVotes?: string[];
   leftUserIds?: string[];
   chatMessages?: SoloChatMessage[];
+  readyUserIds?: string[];
 }
 
 export interface FriendItemDto {
