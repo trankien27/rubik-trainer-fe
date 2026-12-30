@@ -14,6 +14,7 @@ import type {
   LlComboStateResponse,
   MatchHistoryDto,
   PersonalLeaderboardDto,
+  PlayerAnalyticsResponse,
   SessionDto,
   SessionSolvesResponse,
   SolveDto,
@@ -389,5 +390,15 @@ export const api = {
   deleteLlComboSolve: async (id: string) => {
     await request<void>(`/api/ll-combos/solves/${id}`, { method: 'DELETE' });
     clearApiCache('ll:');
+  },
+
+  // Player Analytics (Cached 30s per filter key)
+  getPlayerAnalytics: (eventType = '333', range = '30d', sessionId?: string | null) => {
+    const qs = new URLSearchParams({ eventType, range });
+    if (sessionId) qs.set('sessionId', sessionId);
+    const cacheKey = `analytics:${qs.toString()}`;
+    return cachedGet(cacheKey, 30_000, () =>
+      request<PlayerAnalyticsResponse>(`/api/analytics/me?${qs.toString()}`)
+    );
   },
 };

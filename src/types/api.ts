@@ -277,3 +277,168 @@ export interface LlComboSolveDto {
 export interface LlComboStateResponse {
   solves: LlComboSolveDto[];
 }
+
+export interface AnalyticsInsightDto {
+  badge: string;
+  tone: 'info' | 'success' | 'warning' | 'danger' | string;
+  text: string;
+  targetTab: 'overview' | 'cfop' | 'habits' | 'battle' | string;
+}
+
+export interface AnalyticsKpiDto {
+  totalSolves: number;
+  validSolves: number;
+  bestSingleMs: number | null;
+  bestAo5Ms: number | null;
+  bestAo12Ms: number | null;
+  currentAo50Ms: number | null;
+  previousAo50Ms: number | null;
+  meanMs: number | null;
+  stdDevMs: number | null;
+  cvPct: number | null;
+  okCount: number;
+  plus2Count: number;
+  dnfCount: number;
+  currentStreakDays: number;
+  longestStreakDays: number;
+}
+
+export interface AnalyticsTrendPointDto {
+  label: string;
+  timestamp: string;
+  singleMs: number | null;
+  ao5Ms: number | null;
+  ao12Ms: number | null;
+  ao50Ms: number | null;
+  isPbSingle: boolean;
+  isPbAo5: boolean;
+}
+
+export interface AnalyticsHistogramBinDto {
+  label: string;
+  minMs: number;
+  maxMs: number;
+  count: number;
+}
+
+export interface AnalyticsInspectionBucketDto {
+  label: string;
+  tone: 'success' | 'warning' | 'danger' | 'info' | string;
+  count: number;
+  pct: number;
+  avgSolveMs: number | null;
+}
+
+export interface AnalyticsInspectionDto {
+  sampleCount: number;
+  avgInspectionMs: number | null;
+  buckets: AnalyticsInspectionBucketDto[];
+}
+
+export interface AnalyticsAlgMasteryItemDto {
+  category: 'f2l' | 'oll' | 'pll' | string;
+  label: string;
+  learnedCount: number;
+  totalCount: number;
+  slowCount: number;
+}
+
+export interface AnalyticsLlComboSummaryDto {
+  comboCount: number;
+  avgComboMs: number | null;
+  avgSeparateSumMs: number | null;
+  transitionOverheadMs: number | null;
+}
+
+export interface AnalyticsWeakCaseDto {
+  caseId: string;
+  category: 'oll' | 'pll' | string;
+  avgMs: number;
+  diffMs: number;
+  count: number;
+  penaltyRatePct: number;
+  daysSinceLastPractice: number | null;
+  tag: string;
+}
+
+export interface AnalyticsCfopDto {
+  mastery: AnalyticsAlgMasteryItemDto[];
+  llCombo: AnalyticsLlComboSummaryDto;
+  weakCases: AnalyticsWeakCaseDto[];
+}
+
+export interface AnalyticsHeatmapDayDto {
+  dateKey: string;
+  count: number;
+}
+
+export interface AnalyticsTimeOfDayDto {
+  slot: string;
+  count: number;
+  avgMs: number | null;
+  dnfPct: number;
+  isBest: boolean;
+  isWorst: boolean;
+}
+
+export interface AnalyticsFatiguePointDto {
+  bucket: string;
+  count: number;
+  avgMs: number | null;
+}
+
+export interface AnalyticsHabitsDto {
+  heatmap: AnalyticsHeatmapDayDto[];
+  timeOfDay: AnalyticsTimeOfDayDto[];
+  fatigueCurve: AnalyticsFatiguePointDto[];
+}
+
+export interface AnalyticsBattleFormatDto {
+  format: string;
+  played: number;
+  wins: number;
+  winratePct: number;
+}
+
+export interface AnalyticsHeadToHeadDto {
+  opponentName: string;
+  matches: number;
+  wins: number;
+  losses: number;
+  winratePct: number;
+  myAvgMs: number | null;
+  opponentAvgMs: number | null;
+}
+
+export interface AnalyticsBattleDto {
+  totalMatches: number;
+  wins: number;
+  losses: number;
+  winratePct: number;
+  practiceAvgMs: number | null;
+  battleAvgMs: number | null;
+  pressureDeltaMs: number | null;
+  practicePenaltyPct: number;
+  battlePenaltyPct: number;
+  clutchPlayed: number;
+  clutchWins: number;
+  clutchRatePct: number;
+  formatStats: AnalyticsBattleFormatDto[];
+  headToHead: AnalyticsHeadToHeadDto[];
+}
+
+export interface PlayerAnalyticsResponse {
+  eventType: string;
+  range: string;
+  sessionId: string | null;
+  availableEvents: string[];
+  availableSessions: SessionDto[];
+  kpi: AnalyticsKpiDto;
+  insights: AnalyticsInsightDto[];
+  trend: AnalyticsTrendPointDto[];
+  histogram: AnalyticsHistogramBinDto[];
+  inspection: AnalyticsInspectionDto;
+  cfop: AnalyticsCfopDto;
+  habits: AnalyticsHabitsDto;
+  battle: AnalyticsBattleDto;
+}

@@ -12,6 +12,7 @@ import {
   Flame,
   Calendar,
   BarChart3,
+  Activity,
   ListOrdered,
   Menu,
   X,
@@ -53,6 +54,9 @@ const DailyOllPllView = lazy(() =>
 );
 const SolvesManagerView = lazy(() =>
   import('./components/SolvesManagerView').then((m) => ({ default: m.SolvesManagerView }))
+);
+const PlayerAnalyticsView = lazy(() =>
+  import('./components/PlayerAnalyticsView').then((m) => ({ default: m.PlayerAnalyticsView }))
 );
 const WhatsNewView = lazy(() =>
   import('./components/WhatsNewView').then((m) => ({ default: m.WhatsNewView }))
@@ -560,6 +564,7 @@ export default function App() {
       items: [
         { id: 'timer', label: 'WCA Timer', path: ROUTES.timer, active: route.screen === 'timer', icon: Timer },
         { id: 'solves', label: 'Quản lý lượt giải', path: ROUTES.solves, active: route.screen === 'solves', icon: ListOrdered },
+        { id: 'analytics', label: 'Phân tích người chơi', path: ROUTES.analytics, active: route.screen === 'analytics', icon: Activity, badge: 'Mới' },
         { id: 'cfop', label: 'Cẩm nang CFOP', path: ROUTES.cfop, active: isCfopActive, icon: BookOpen },
         { id: 'daily-oll-pll', label: 'OLL + PLL Daily', path: ROUTES.cfopDaily, active: route.screen === 'daily-oll-pll', icon: Sparkles, badge: 'Mới' },
         { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame },
@@ -965,6 +970,14 @@ export default function App() {
           {route.screen === 'daily-oll-pll' && <DailyOllPllView user={user} />}
 
           {route.screen === 'cfop-splits' && <CfopSplitTimerView />}
+
+          {route.screen === 'analytics' && (
+            <PlayerAnalyticsView
+              user={user}
+              onRequireLogin={() => setShowAuth(true)}
+              onNavigate={(path) => navigate(path)}
+            />
+          )}
 
           {route.screen === 'whats-new' && (
             <WhatsNewView onNavigate={(path) => navigate(path)} />
