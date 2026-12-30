@@ -31,7 +31,7 @@ export function SoloFriendsPanel({
   invitedUserIds,
   onRefresh,
   onInviteFriend,
-  inviteButtonLabel = 'Mời đấu',
+  inviteButtonLabel = 'Thách đấu',
 }: SoloFriendsPanelProps) {
   const [tab, setTab] = useState<'friends' | 'requests' | 'search'>('friends');
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,6 +42,11 @@ export function SoloFriendsPanel({
 
   const onlineCount = overview.friends.filter((f) => f.isOnline).length;
   const incomingCount = overview.incomingRequests.length;
+
+  const flashMsg = (msg: string) => {
+    setActionMsg(msg);
+    window.setTimeout(() => setActionMsg((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
   useEffect(() => {
     if (tab !== 'search') return;
@@ -64,11 +69,6 @@ export function SoloFriendsPanel({
     }, 220);
     return () => window.clearTimeout(timer);
   }, [searchQuery, tab]);
-
-  const flashMsg = (msg: string) => {
-    setActionMsg(msg);
-    window.setTimeout(() => setActionMsg((cur) => (cur === msg ? null : cur)), 3200);
-  };
 
   const handleSendRequest = async (u: UserSearchItemDto) => {
     setBusyId(u.userId);
@@ -130,204 +130,211 @@ export function SoloFriendsPanel({
   };
 
   return (
-    <div className="neo-card p-4 space-y-3">
-      {/* Header & Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-black flex items-center gap-1.5">
-          <Users className="w-4 h-4 text-[#3b82f6]" />
-          Bạn bè &amp; Mời đấu Online
-          <span className="px-2 py-0.5 rounded-full bg-[#dcfce7] border border-zinc-900 text-[10px] font-black text-emerald-800">
-            {onlineCount} online
+    <div className="rounded-3xl bg-white/75 backdrop-blur-xl border border-white/85 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-4 flex flex-col gap-3 h-full">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="w-8 h-8 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+            <Users className="w-4 h-4" />
           </span>
-        </h3>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setTab('friends')}
-            className={`px-2.5 py-1 rounded-lg border-2 border-zinc-900 text-[11px] font-black cursor-pointer ${
-              tab === 'friends' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
-            }`}
-          >
-            Bạn bè ({overview.friends.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('requests')}
-            className={`px-2.5 py-1 rounded-lg border-2 border-zinc-900 text-[11px] font-black cursor-pointer inline-flex items-center gap-1 ${
-              tab === 'requests' ? 'bg-[#facc15] text-zinc-950' : 'bg-white text-zinc-900'
-            }`}
-          >
-            Lời mời
-            {incomingCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-[#ef4444] text-white text-[10px]">
-                {incomingCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('search')}
-            className={`px-2.5 py-1 rounded-lg border-2 border-zinc-900 text-[11px] font-black cursor-pointer inline-flex items-center gap-1 ${
-              tab === 'search' ? 'bg-[#22c55e] text-zinc-950' : 'bg-white text-zinc-900'
-            }`}
-          >
-            <UserPlus className="w-3.5 h-3.5" /> Thêm bạn
-          </button>
-          <button
-            type="button"
-            onClick={() => void onRefresh()}
-            disabled={loading}
-            className="p-1.5 rounded-lg border-2 border-zinc-900 bg-white hover:bg-zinc-100 cursor-pointer"
-            title="Làm mới danh sách"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-800 leading-tight">Bạn bè &amp; Online</h3>
+            <span className="text-[11px] font-semibold text-emerald-600">
+              ● {onlineCount} đang trực tuyến
+            </span>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => void onRefresh()}
+          disabled={loading}
+          className="p-2 rounded-full bg-white/80 hover:bg-white border border-slate-200/80 text-slate-600 cursor-pointer transition-colors"
+          title="Làm mới danh sách"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+
+      {/* Segmented Pill Tabs */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-200/60">
+        <button
+          type="button"
+          onClick={() => setTab('friends')}
+          className={`py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-all ${
+            tab === 'friends'
+              ? 'bg-white text-indigo-700 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Bạn bè ({overview.friends.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('requests')}
+          className={`py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-all inline-flex items-center justify-center gap-1 ${
+            tab === 'requests'
+              ? 'bg-white text-indigo-700 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Lời mời
+          {incomingCount > 0 && (
+            <span className="px-1.5 rounded-full bg-rose-500 text-white text-[9.5px] font-black">
+              {incomingCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('search')}
+          className={`py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-all inline-flex items-center justify-center gap-1 ${
+            tab === 'search'
+              ? 'bg-white text-indigo-700 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <UserPlus className="w-3 h-3" /> Thêm bạn
+        </button>
       </div>
 
       {actionMsg && (
-        <div className="px-3 py-1.5 rounded-xl bg-[#fef9c3] border-2 border-zinc-900 text-xs font-bold text-zinc-900">
+        <div className="px-3 py-2 rounded-2xl bg-indigo-50 border border-indigo-200/70 text-xs font-semibold text-indigo-800">
           {actionMsg}
         </div>
       )}
 
       {/* Tab 1: Friends List */}
       {tab === 'friends' && (
-        <div className="space-y-2">
+        <div className="space-y-2 max-h-[300px] overflow-y-auto pr-0.5">
           {overview.friends.length === 0 ? (
-            <div className="p-5 rounded-xl bg-zinc-50 border-2 border-dashed border-zinc-300 text-center space-y-2">
-              <p className="text-xs font-bold text-zinc-500">
-                Bạn chưa có bạn bè nào. Tìm username để kết bạn và mời đấu Solo 1v1 nhanh!
+            <div className="p-5 rounded-2xl bg-white/60 border border-dashed border-slate-300 text-center space-y-2.5">
+              <p className="text-xs font-medium text-slate-500">
+                Chưa có bạn bè nào. Tìm tên hiển thị hoặc username để kết bạn và mời đấu 1 chạm!
               </p>
               <button
                 type="button"
                 onClick={() => setTab('search')}
-                className="neo-btn bg-[#22c55e] text-zinc-950 px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                className="rounded-full bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <UserPlus className="w-3.5 h-3.5" /> Tìm &amp; Kết bạn ngay
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {overview.friends.map((friend) => {
-                const invited = Boolean(invitedUserIds[friend.userId]);
-                return (
-                  <div
-                    key={friend.userId}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border-2 border-zinc-900"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`w-2.5 h-2.5 rounded-full border border-zinc-900 shrink-0 ${
-                            friend.isOnline ? 'bg-[#22c55e]' : 'bg-zinc-300'
-                          }`}
-                        />
-                        <span className="text-xs font-black truncate">{friend.displayName}</span>
-                        <span className="text-[10px] font-mono text-zinc-500 truncate">
-                          @{friend.username}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[10px] font-bold text-zinc-600">
-                        <span>
-                          {friend.isOnline
-                            ? friend.inRoom
-                              ? '⚔️ Đang trong phòng'
-                              : '● Đang online'
-                            : '○ Offline'}
-                        </span>
-                        <span>•</span>
-                        <span>
-                          {friend.soloWins}W-{friend.soloLosses}L
-                        </span>
-                        {friend.bestSingleMs && (
-                          <>
-                            <span>•</span>
-                            <span className="font-mono">PB {formatMs(friend.bestSingleMs)}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {friend.isOnline && !friend.inRoom && (
-                        <button
-                          type="button"
-                          disabled={!connected || invited}
-                          onClick={() => void onInviteFriend(friend)}
-                          className={`px-2.5 py-1.5 rounded-lg border-2 border-zinc-900 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer ${
-                            invited
-                              ? 'bg-[#dcfce7] text-emerald-800'
-                              : 'bg-[#ef4444] text-white hover:brightness-105'
-                          }`}
-                        >
-                          {invited ? (
-                            <>
-                              <Check className="w-3 h-3" /> Đã mời
-                            </>
-                          ) : (
-                            <>
-                              <Swords className="w-3 h-3" /> {inviteButtonLabel}
-                            </>
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busyId === friend.userId}
-                        onClick={() => void handleRemoveFriend(friend)}
-                        className="p-1.5 rounded-lg border-2 border-zinc-900 bg-white hover:bg-[#fee2e2] text-zinc-600 hover:text-red-700 cursor-pointer"
-                        title="Hủy kết bạn"
+            overview.friends.map((friend) => {
+              const invited = Boolean(invitedUserIds[friend.userId]);
+              return (
+                <div
+                  key={friend.userId}
+                  className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-white/80 hover:bg-white border border-white/90 shadow-xs transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="relative shrink-0">
+                      <div
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black text-white ${
+                          friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
                       >
-                        <UserMinus className="w-3.5 h-3.5" />
-                      </button>
+                        {(friend.displayName[0] ?? '?').toUpperCase()}
+                      </div>
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                          friend.isOnline ? 'bg-emerald-500' : 'bg-slate-300'
+                        }`}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-800 truncate">
+                        {friend.displayName}
+                      </div>
+                      <div className="text-[10.5px] font-medium text-slate-500 truncate">
+                        {friend.isOnline
+                          ? friend.inRoom
+                            ? '⚔️ Đang đấu'
+                            : 'Đang online'
+                          : 'Offline'}{' '}
+                        · {friend.soloWins}W-{friend.soloLosses}L
+                        {friend.bestSingleMs ? ` · PB ${formatMs(friend.bestSingleMs)}` : ''}
+                      </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {friend.isOnline && !friend.inRoom && (
+                      <button
+                        type="button"
+                        disabled={!connected || invited}
+                        onClick={() => void onInviteFriend(friend)}
+                        className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all ${
+                          invited
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm'
+                        }`}
+                      >
+                        {invited ? (
+                          <>
+                            <Check className="w-3 h-3" /> Đã mời
+                          </>
+                        ) : (
+                          <>
+                            <Swords className="w-3 h-3" /> {inviteButtonLabel}
+                          </>
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyId === friend.userId}
+                      onClick={() => void handleRemoveFriend(friend)}
+                      className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                      title="Hủy kết bạn"
+                    >
+                      <UserMinus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       )}
 
-      {/* Tab 2: Incoming & Outgoing Requests */}
+      {/* Tab 2: Requests */}
       {tab === 'requests' && (
-        <div className="space-y-3">
+        <div className="space-y-3 max-h-[300px] overflow-y-auto pr-0.5">
           <div className="space-y-1.5">
-            <div className="text-[11px] font-black uppercase text-zinc-500">
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 px-1">
               Lời mời nhận được ({overview.incomingRequests.length})
             </div>
             {overview.incomingRequests.length === 0 ? (
-              <div className="text-xs font-bold text-zinc-400 px-2 py-2">
-                Không có lời mời kết bạn nào đang chờ.
+              <div className="text-xs font-medium text-slate-400 px-2 py-2">
+                Không có lời mời nào đang chờ.
               </div>
             ) : (
               overview.incomingRequests.map((req) => (
                 <div
                   key={req.friendshipId}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#fef9c3] border-2 border-zinc-900"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-amber-50/90 border border-amber-200/80"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-black truncate">{req.displayName}</div>
-                    <div className="text-[10px] font-mono text-zinc-600">@{req.username}</div>
+                    <div className="text-xs font-bold text-slate-800 truncate">{req.displayName}</div>
+                    <div className="text-[10.5px] font-mono text-slate-500">@{req.username}</div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       disabled={busyId === req.friendshipId}
                       onClick={() => void handleAccept(req.friendshipId)}
-                      className="px-2.5 py-1 rounded-lg bg-[#22c55e] text-zinc-950 border-2 border-zinc-900 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Check className="w-3.5 h-3.5" /> Đồng ý
+                      <Check className="w-3 h-3" /> Đồng ý
                     </button>
                     <button
                       type="button"
                       disabled={busyId === req.friendshipId}
                       onClick={() => void handleDecline(req.friendshipId)}
-                      className="px-2 py-1 rounded-lg bg-white hover:bg-[#fee2e2] text-zinc-900 border-2 border-zinc-900 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      className="p-1.5 rounded-full bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" /> Từ chối
+                      <X className="w-3 h-3" />
                     </button>
                   </div>
                 </div>
@@ -337,25 +344,25 @@ export function SoloFriendsPanel({
 
           {overview.outgoingRequests.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-black uppercase text-zinc-500">
-                Đã gửi lời mời ({overview.outgoingRequests.length})
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                Đã gửi ({overview.outgoingRequests.length})
               </div>
               {overview.outgoingRequests.map((req) => (
                 <div
                   key={req.friendshipId}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border-2 border-zinc-900"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/80 border border-slate-200/70"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-black truncate">{req.displayName}</div>
-                    <div className="text-[10px] font-mono text-zinc-500">@{req.username}</div>
+                    <div className="text-xs font-bold text-slate-800 truncate">{req.displayName}</div>
+                    <div className="text-[10.5px] font-mono text-slate-500">@{req.username}</div>
                   </div>
                   <button
                     type="button"
                     disabled={busyId === req.friendshipId}
                     onClick={() => void handleDecline(req.friendshipId)}
-                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-zinc-200 border-2 border-zinc-900 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Clock className="w-3 h-3" /> Hủy lời mời
+                    <Clock className="w-3 h-3" /> Hủy
                   </button>
                 </div>
               ))}
@@ -368,53 +375,53 @@ export function SoloFriendsPanel({
       {tab === 'search' && (
         <div className="space-y-2.5">
           <div className="relative">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Nhập tên hiển thị (có/không dấu) hoặc username..."
-              className="neo-input w-full pl-9 text-xs py-2"
+              placeholder="Tìm tên hiển thị (có/không dấu) hoặc username..."
+              className="w-full rounded-2xl bg-white/90 border border-slate-200 focus:border-indigo-400 focus:outline-none pl-9 pr-3 py-2 text-xs text-slate-800 placeholder:text-slate-400"
             />
           </div>
 
           {searching && (
-            <div className="text-xs font-bold text-zinc-500 px-1">Đang tìm kiếm...</div>
+            <div className="text-xs font-medium text-slate-500 px-1">Đang tìm kiếm...</div>
           )}
 
           {!searching && searchQuery.trim().length >= 1 && searchResults.length === 0 && (
-            <div className="text-xs font-bold text-zinc-500 px-1">
+            <div className="text-xs font-medium text-slate-500 px-1">
               Không tìm thấy người chơi nào khớp "{searchQuery.trim()}".
             </div>
           )}
 
           {searchResults.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-0.5">
               {searchResults.map((u) => (
                 <div
                   key={u.userId}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border-2 border-zinc-900"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/85 border border-white/90 shadow-xs"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`w-2.5 h-2.5 rounded-full border border-zinc-900 shrink-0 ${
-                        u.isOnline ? 'bg-[#22c55e]' : 'bg-zinc-300'
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        u.isOnline ? 'bg-emerald-500' : 'bg-slate-300'
                       }`}
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-black truncate">{u.displayName}</div>
-                      <div className="text-[10px] font-mono text-zinc-500 truncate">
+                      <div className="text-xs font-bold text-slate-800 truncate">{u.displayName}</div>
+                      <div className="text-[10.5px] font-mono text-slate-500 truncate">
                         @{u.username}
                       </div>
                     </div>
                   </div>
 
                   {u.relationStatus === 'FRIEND' ? (
-                    <span className="px-2 py-1 rounded-lg bg-[#dcfce7] border border-zinc-900 text-[11px] font-black text-emerald-800">
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
                       ✓ Bạn bè
                     </span>
                   ) : u.relationStatus === 'PENDING_OUT' ? (
-                    <span className="px-2 py-1 rounded-lg bg-zinc-200 border border-zinc-900 text-[11px] font-black text-zinc-700">
+                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold">
                       Đã gửi
                     </span>
                   ) : (
@@ -422,9 +429,9 @@ export function SoloFriendsPanel({
                       type="button"
                       disabled={busyId === u.userId}
                       onClick={() => void handleSendRequest(u)}
-                      className="px-2.5 py-1 rounded-lg bg-[#22c55e] text-zinc-950 border-2 border-zinc-900 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-sm"
                     >
-                      <UserPlus className="w-3.5 h-3.5" />
+                      <UserPlus className="w-3 h-3" />
                       {u.relationStatus === 'PENDING_IN' ? 'Chấp nhận' : 'Kết bạn'}
                     </button>
                   )}

@@ -706,13 +706,63 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       leftUserIds.some((id) => id.toLowerCase() === opponentInRoom.userId.toLowerCase())
   );
 
+  const isSolvingFocus =
+    phase === 'HOLDING' || phase === 'READY' || phase === 'RUNNING';
+
   return (
-    <div className="space-y-4">
-      {!room && modeSwitcher}
+    <div className="rounded-[28px] bg-gradient-to-br from-indigo-100/80 via-rose-50/65 to-emerald-100/75 p-3.5 sm:p-5 border border-white/90 shadow-[0_18px_48px_rgba(99,102,241,0.12)] space-y-4">
+      {/* Top Mode Switcher + Realtime Status Bar (only in Lobby) */}
+      {!room && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="inline-flex p-1 rounded-2xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setSoloMode('online')}
+              className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all bg-indigo-600 text-white shadow-sm"
+            >
+              <Globe className="w-3.5 h-3.5" /> Solo Online
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoloMode('local')}
+              className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all text-slate-600 hover:text-slate-900"
+            >
+              <Monitor className="w-3.5 h-3.5" /> Cùng 1 máy (2 người)
+            </button>
+          </div>
+
+          <div
+            className={`px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 backdrop-blur-xl border ${
+              connected
+                ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80'
+                : connectionState === 'reconnecting'
+                  ? 'bg-amber-50/90 text-amber-700 border-amber-200/80'
+                  : 'bg-rose-50/90 text-rose-700 border-rose-200/80'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                connected
+                  ? 'bg-emerald-500 animate-pulse'
+                  : connectionState === 'reconnecting'
+                    ? 'bg-amber-500 animate-pulse'
+                    : 'bg-rose-500'
+              }`}
+            />
+            {connected
+              ? 'Realtime WebSocket Live'
+              : connectionState === 'reconnecting'
+                ? 'Đang kết nối lại...'
+                : 'Ngoại tuyến'}
+          </div>
+        </div>
+      )}
+
+      {/* Alerts & Status Banners */}
       {connectionState !== 'connected' && (
-        <div className="neo-card p-3 bg-[#fef9c3] flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-zinc-900">
+        <div className="rounded-2xl bg-amber-50/90 backdrop-blur-md border border-amber-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-amber-900">
           <span className="inline-flex items-center gap-1.5">
-            <WifiOff className="w-4 h-4 text-amber-700" />
+            <WifiOff className="w-4 h-4 text-amber-600" />
             {connectionState === 'reconnecting'
               ? 'Đang kết nối lại máy chủ Realtime...'
               : 'Mất kết nối máy chủ Realtime.'}
@@ -721,7 +771,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
             <button
               type="button"
               onClick={() => void reconnectNow()}
-              className="neo-btn bg-white px-2.5 py-1 text-[11px] inline-flex items-center gap-1"
+              className="rounded-full bg-white hover:bg-amber-100 border border-amber-300 px-3 py-1 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" /> Thử nối lại
             </button>
@@ -729,7 +779,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
         </div>
       )}
       {oppDisconnectedSec !== null && room && room.status === 'IN_PROGRESS' && (
-        <div className="neo-card p-3 bg-[#fee2e2] text-xs font-black text-[#991b1b] flex items-center gap-2">
+        <div className="rounded-2xl bg-rose-50/90 backdrop-blur-md border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-800 flex items-center gap-2">
           <WifiOff className="w-4 h-4 shrink-0" />
           <span>
             Đối thủ đang mất kết nối — hệ thống chờ {oppDisconnectedSec}s để đối thủ nối lại trước khi xử thua...
@@ -737,134 +787,216 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
         </div>
       )}
       {pendingSolve && (
-        <div className="neo-card p-3 bg-[#dbeafe] text-xs font-black text-blue-900">
+        <div className="rounded-2xl bg-indigo-50/90 backdrop-blur-md border border-indigo-200 px-3.5 py-2.5 text-xs font-bold text-indigo-800">
           ⏱ Đã lưu tạm kết quả ({formatMs(pendingSolve.rawMs)}) — sẽ tự động gửi lên phòng ngay khi mạng ổn định!
         </div>
       )}
       {notice && (
-        <div className="neo-card p-3 bg-[#dcfce7] text-xs font-bold text-emerald-900">{notice}</div>
+        <div className="rounded-2xl bg-emerald-50/90 backdrop-blur-md border border-emerald-200 px-3.5 py-2.5 text-xs font-bold text-emerald-800">
+          {notice}
+        </div>
       )}
       {error && (
-        <div className="neo-card p-3.5 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">{error}</div>
+        <div className="rounded-2xl bg-rose-50/90 backdrop-blur-md border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-800">
+          {error}
+        </div>
       )}
 
       {!room ? (
-        /* Lobby: Create or Join Room + Friends & Online Invite */
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="neo-card p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-black flex items-center gap-2">
-                <Swords className="w-5 h-5 text-[#ef4444]" /> Tạo phòng Solo 1v1
-              </h2>
-              <span
-                className={`px-2 py-0.5 rounded-lg border-2 border-zinc-900 text-[11px] font-black ${
-                  connected ? 'bg-[#22c55e]' : 'bg-zinc-200'
-                }`}
+        /* ===== MÀN 1: SẢNH SOLO (GLASSMORPHISM 7/5 COMMAND LOBBY) ===== */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Left 7/12: Unified Create + Join Card + Recent History */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-5 space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-md">
+                    <Swords className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900 leading-tight">
+                      Đấu trường Solo 1v1
+                    </h2>
+                    <p className="text-xs font-medium text-slate-500">
+                      Chung Scramble · Chat &amp; Icon · Xác nhận sẵn sàng trước trận
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Format Cards */}
+              <div className="space-y-2">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Chọn thể thức thi đấu
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'FIRST_TO_5', label: 'First to 5', sub: 'Chạm 5 điểm' },
+                    { id: 'BO5', label: 'BO5', sub: 'Chạm 3 điểm' },
+                    { id: 'AO5', label: 'Ao5 WCA', sub: 'Trung bình 5 ván' },
+                  ].map((opt) => {
+                    const active = format === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setFormat(opt.id as 'FIRST_TO_5' | 'BO5' | 'AO5')}
+                        className={`p-3 rounded-2xl text-left cursor-pointer transition-all border ${
+                          active
+                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
+                            : 'bg-white/80 hover:bg-white text-slate-800 border-slate-200/80'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold">{opt.label}</div>
+                        <div
+                          className={`text-[10.5px] font-medium mt-0.5 ${
+                            active ? 'text-indigo-100' : 'text-slate-500'
+                          }`}
+                        >
+                          {opt.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCreateRoom}
+                disabled={!connected}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50 text-white font-extrabold text-sm shadow-[0_8px_20px_rgba(99,102,241,0.3)] cursor-pointer transition-all"
               >
-                {connected ? '● ONLINE' : '○ OFFLINE'}
-              </span>
-            </div>
+                ⚔️ Tạo phòng mới &amp; Lấy mã mời
+              </button>
 
-            <div>
-              <label className="block text-xs font-extrabold mb-1.5">Chọn thể thức thi đấu</label>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'FIRST_TO_5', label: 'First to 5' },
-                  { id: 'BO5', label: 'BO5 (Chạm 3)' },
-                  { id: 'AO5', label: 'Ao5 (WCA 5 ván)' },
-                ].map((opt) => (
+              {/* Soft Divider */}
+              <div className="flex items-center gap-3">
+                <div className="flex-1 h-px bg-slate-200/80" />
+                <span className="text-[11px] font-semibold text-slate-400">
+                  hoặc vào bằng mã phòng 6 ký tự
+                </span>
+                <div className="flex-1 h-px bg-slate-200/80" />
+              </div>
+
+              {/* Inline Join / Watch Form */}
+              <form onSubmit={handleJoinRoom} className="flex flex-col sm:flex-row gap-2">
+                <input
+                  value={joinCode}
+                  onChange={(e) =>
+                    setJoinCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())
+                  }
+                  placeholder="Nhập mã (VD: RBK492)"
+                  maxLength={8}
+                  className="flex-1 rounded-2xl bg-white/90 border border-slate-200 focus:border-indigo-400 focus:outline-none px-4 py-2.5 font-mono text-sm font-bold tracking-widest uppercase text-center sm:text-left text-slate-800 placeholder:text-slate-400"
+                />
+                <div className="flex gap-2">
                   <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setFormat(opt.id as 'FIRST_TO_5' | 'BO5' | 'AO5')}
-                    className={`neo-btn py-2 text-xs ${
-                      format === opt.id ? 'bg-[#facc15] text-zinc-900' : 'bg-white'
-                    }`}
+                    type="submit"
+                    disabled={!connected || !joinCode.trim()}
+                    className="flex-1 sm:flex-none px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer transition-colors shadow-sm"
                   >
-                    {opt.label}
+                    Vào phòng
                   </button>
-                ))}
-              </div>
-              {format === 'AO5' && (
-                <p className="text-[11px] font-bold text-zinc-600 mt-1.5">
-                  Chuẩn WCA: Đấu đủ 5 ván, bỏ 1 nhanh nhất &amp; 1 chậm nhất, lấy trung bình 3 ván giữa (hòa Ao5 xét Best Single).
-                </p>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => void handleWatchRoom()}
+                    disabled={!connected || !joinCode.trim()}
+                    className="px-3.5 py-2.5 rounded-2xl bg-white/90 hover:bg-white disabled:opacity-45 text-slate-700 border border-slate-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-indigo-500" /> Xem Live
+                  </button>
+                </div>
+              </form>
             </div>
 
-            <button
-              onClick={handleCreateRoom}
-              disabled={!connected}
-              className="neo-btn w-full py-3 bg-[#ef4444] text-white text-sm"
-            >
-              Tạo phòng &amp; Lấy mã mời
-            </button>
-          </div>
-
-          <div className="neo-card-yellow p-5 space-y-4">
-            <h2 className="text-lg font-black">Tham gia bằng mã phòng</h2>
-            <p className="text-xs font-bold text-zinc-700">
-              Nhập mã 6 ký tự từ đối thủ để vào phòng và nhận chung Scramble ngay lập tức.
-            </p>
-            <form onSubmit={handleJoinRoom} className="space-y-3">
-              <input
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}
-                placeholder="VD: RBK492"
-                maxLength={8}
-                className="neo-input w-full font-mono text-lg tracking-widest uppercase text-center"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="submit"
-                  disabled={!connected || !joinCode.trim()}
-                  className="neo-btn w-full py-3 bg-[#3b82f6] text-white text-sm"
-                >
-                  Vào phòng chiến ngay
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleWatchRoom()}
-                  disabled={!connected || !joinCode.trim()}
-                  className="neo-btn w-full py-3 bg-white text-zinc-900 text-sm flex items-center justify-center gap-1.5"
-                >
-                  <Eye className="w-4 h-4 text-indigo-600" /> Xem trực tiếp
-                </button>
+            {/* Compact Recent Match History */}
+            {history.length > 0 && (
+              <div className="rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.08)] p-4 space-y-2.5">
+                <h3 className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                  <History className="w-4 h-4 text-indigo-500" /> Lịch sử đối đầu gần đây
+                </h3>
+                <div className="space-y-1.5">
+                  {history.slice(0, 6).map((m) => {
+                    const won = m.winnerId === user.id;
+                    const draw = !m.winnerId;
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/80 border border-white/90 text-xs"
+                      >
+                        <span className="font-mono text-[11px] font-semibold text-slate-400">
+                          #{m.roomCode} · {m.format}
+                        </span>
+                        <span className="font-semibold text-slate-700">
+                          {m.player1Name}{' '}
+                          <strong className="font-mono text-sm text-slate-900 mx-1">
+                            {m.player1Score} — {m.player2Score}
+                          </strong>{' '}
+                          {m.player2Name}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                            won
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : draw
+                                ? 'bg-slate-100 text-slate-600'
+                                : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {won ? 'THẮNG' : draw ? 'HÒA' : 'THUA'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </form>
-          </div>
+            )}
           </div>
 
-          <SoloFriendsPanel
-            overview={friendsOverview}
-            loading={friendsLoading}
-            connected={connected}
-            invitedUserIds={invitedUserIds}
-            onRefresh={refreshFriends}
-            onInviteFriend={handleInviteFriend}
-            inviteButtonLabel="Mời đấu"
-          />
+          {/* Right 5/12: Friends & Online Invites */}
+          <div className="lg:col-span-5">
+            <SoloFriendsPanel
+              overview={friendsOverview}
+              loading={friendsLoading}
+              connected={connected}
+              invitedUserIds={invitedUserIds}
+              onRefresh={refreshFriends}
+              onInviteFriend={handleInviteFriend}
+              inviteButtonLabel="Thách đấu"
+            />
+          </div>
         </div>
       ) : isSpectator ? (
-        /* Spectator Live Broadcast View */
+        /* ===== SPECTATOR LIVE BROADCAST VIEW (GLASS) ===== */
         <div className="space-y-4">
-          <div className="neo-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
             <div className="flex items-center gap-2.5">
-              <span className="px-2.5 py-1 rounded-full bg-red-600 text-white text-[11px] font-black flex items-center gap-1">
-                <Eye className="w-3.5 h-3.5" /> SPECTATOR LIVE ({room.spectatorCount ?? 1})
+              <span className="px-2.5 py-1 rounded-full bg-rose-500 text-white text-[11px] font-extrabold flex items-center gap-1">
+                <Eye className="w-3.5 h-3.5" /> LIVE ({room.spectatorCount ?? 1})
               </span>
-              <span className="font-mono text-sm font-black">Phòng {room.roomCode} • {room.format}</span>
+              <span className="font-mono text-sm font-extrabold text-slate-800">
+                Phòng #{room.roomCode} · {room.format}
+              </span>
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={copyWatchLink} className="neo-btn bg-white px-3 py-1.5 text-xs flex items-center gap-1">
+              <button
+                onClick={copyWatchLink}
+                className="rounded-full bg-white hover:bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+              >
                 {watchLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 {watchLinkCopied ? 'Đã copy link' : 'Copy link xem'}
               </button>
-              <button onClick={() => void handleShareSoloCard()} className="neo-btn bg-white px-3 py-1.5 text-xs flex items-center gap-1">
+              <button
+                onClick={() => void handleShareSoloCard()}
+                className="rounded-full bg-white hover:bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+              >
                 <Share2 className="w-3.5 h-3.5 text-indigo-600" /> {shareDone ? 'Đã xuất ảnh' : 'Share Card'}
               </button>
-              <button onClick={() => void handleLeaveRoom()} className="neo-btn bg-[#ef4444] text-white px-3 py-1.5 text-xs flex items-center gap-1">
+              <button
+                onClick={() => void handleLeaveRoom()}
+                className="rounded-full bg-rose-500 hover:bg-rose-600 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
                 <LogOut className="w-3.5 h-3.5" /> Rời xem
               </button>
             </div>
@@ -872,192 +1004,192 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[room.player1, room.player2].map((p, idx) => (
-              <div key={idx} className="neo-card p-5 flex items-center justify-between gap-3">
+              <div
+                key={idx}
+                className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 p-5 flex items-center justify-between gap-3 shadow-sm"
+              >
                 <div>
-                  <div className="text-xs font-bold text-zinc-500">Người chơi {idx + 1}</div>
-                  <div className="text-lg font-black">{p ? p.displayName : 'Đang chờ đối thủ...'}</div>
+                  <div className="text-[11px] font-bold text-slate-400">Người chơi {idx + 1}</div>
+                  <div className="text-lg font-extrabold text-slate-900">
+                    {p ? p.displayName : 'Đang chờ đối thủ...'}
+                  </div>
                   {p && (
-                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 text-[11px] font-bold">
+                    <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold">
                       {STATUS_LABELS[p.status] ?? p.status}
                     </span>
                   )}
                 </div>
-                <div className="font-mono text-4xl font-black tab-nums">{p ? p.score : '—'}</div>
+                <div className="font-mono text-4xl font-black text-slate-900 tab-nums">
+                  {p ? p.score : '—'}
+                </div>
               </div>
             ))}
           </div>
 
-          <div className="neo-card p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] font-black uppercase text-indigo-600">
+              <div className="text-[11px] font-extrabold uppercase text-indigo-600">
                 Scramble Ván {room.currentRound}
               </div>
-              <div className="font-mono text-sm font-extrabold mt-0.5">{room.currentScramble}</div>
+              <div className="font-mono text-sm font-bold text-slate-800 mt-0.5">
+                {room.currentScramble}
+              </div>
             </div>
             <CubeNet2D scramble={room.currentScramble} stickerSize={10} />
           </div>
-
-          {room.rounds.length > 0 && (
-            <div className="neo-card p-4 space-y-2">
-              <div className="text-xs font-black uppercase text-zinc-500">Diễn biến các ván</div>
-              <div className="space-y-1.5">
-                {room.rounds.map((r) => (
-                  <div key={r.roundNumber} className="neo-card-sm px-3 py-2 flex items-center justify-between text-xs font-mono">
-                    <span className="font-bold text-zinc-500">Ván #{r.roundNumber}</span>
-                    <span className="font-black">
-                      {room.player1.displayName}: {formatSolveDisplay(r.p1EffectiveMs, r.p1Penalty)}
-                    </span>
-                    <span className="font-black">
-                      {room.player2?.displayName ?? 'P2'}: {formatSolveDisplay(r.p2EffectiveMs, r.p2Penalty)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       ) : (
-        /* Active 1v1 Battle Arena — Mẫu 04: Esports Broadcast Arena */
+        /* ===== MÀN 2–4: GLASSMORPHISM 8/4 ZERO-SCROLL ARENA (MẪU 07) ===== */
         <div className="space-y-3.5">
           <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
           {soloMedia.mediaError && (
-            <div className="neo-card-sm px-3.5 py-2 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">
+            <div className="rounded-2xl bg-rose-50/90 border border-rose-200 px-3.5 py-2 text-xs font-bold text-rose-800">
               {soloMedia.mediaError}
             </div>
           )}
 
-          {/* Broadcast Scoreboard Header Bar */}
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              onClick={copyWatchLink}
-              className="neo-btn bg-white px-2.5 py-1 text-[11px] flex items-center gap-1"
-              title="Gửi link để bạn bè vào xem live trận đấu"
-            >
-              {watchLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Eye className="w-3.5 h-3.5 text-indigo-600" />}
-              {watchLinkCopied ? 'Đã copy link xem live' : `Link xem live (${room.spectatorCount ?? 0} đang xem)`}
-            </button>
-            <button
-              onClick={() => void handleShareSoloCard()}
-              className="neo-btn bg-white px-2.5 py-1 text-[11px] flex items-center gap-1"
-            >
-              <Share2 className="w-3.5 h-3.5 text-indigo-600" />
-              {shareDone ? 'Đã copy/tải ảnh' : 'Share Card trận'}
-            </button>
-          </div>
-          <div className="rounded-2xl border-[2.5px] border-zinc-900 bg-zinc-900 text-white px-3.5 py-3 shadow-[5px_5px_0px_#111827] flex flex-wrap items-center justify-between gap-3">
+          {/* Frosted Top HUD Bar (1 compact row) */}
+          <div
+            className={`rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_10px_28px_rgba(99,102,241,0.1)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-opacity duration-200 ${
+              isSolvingFocus ? 'opacity-30' : 'opacity-100'
+            }`}
+          >
             {/* Left: Me */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="px-2.5 py-1 rounded-lg bg-[#22c55e] text-zinc-950 font-black text-xs uppercase truncate max-w-[130px]">
-                {meInRoom?.displayName ?? user.displayName}
-              </span>
-              <span className="font-mono text-2xl sm:text-3xl font-black text-[#4ade80] tab-nums">
-                {isRoomAo5 && myAo5Summary
-                  ? myAo5Summary.count === 5
-                    ? formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)
-                    : `${myAo5Summary.count}/5`
-                  : meInRoom?.score ?? 0}
-              </span>
+              <div className="w-9 h-9 rounded-full bg-emerald-500 text-white flex items-center justify-center font-black text-sm shrink-0 shadow-sm">
+                {((meInRoom?.displayName ?? user.displayName)[0] ?? 'B').toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-slate-900 truncate max-w-[120px]">
+                  {meInRoom?.displayName ?? user.displayName}
+                </div>
+                <div className="text-[10.5px] font-semibold text-emerald-600">
+                  {room.status === 'WAITING'
+                    ? myReady
+                      ? '✓ Đã sẵn sàng'
+                      : '● Trong phòng'
+                    : STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']}
+                </div>
+              </div>
             </div>
 
-            {/* Center: Format, Round & Room Code */}
+            {/* Center: Score + Format + Room Code */}
             <div className="flex flex-col items-center text-center order-first sm:order-none w-full sm:w-auto">
-              <div className="text-[11px] font-black tracking-wider uppercase text-[#facc15]">
-                {(room.matchNumber ?? 1) > 1 ? `TRẬN #${room.matchNumber} • ` : ''}
-                {isRoomAo5 ? 'AO5 (WCA)' : room.format.replaceAll('_', ' ')} • VÁN{' '}
-                {isRoomAo5 ? `${Math.min(room.currentRound, 5)}/5` : room.currentRound}
+              <div className="font-mono text-2xl sm:text-3xl font-black text-slate-900 tab-nums leading-none">
+                <span className="text-emerald-600">
+                  {isRoomAo5 && myAo5Summary
+                    ? myAo5Summary.count === 5
+                      ? formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)
+                      : `${myAo5Summary.count}/5`
+                    : meInRoom?.score ?? 0}
+                </span>
+                <span className="mx-2 text-slate-300">—</span>
+                <span className="text-indigo-600">
+                  {isRoomAo5 && oppAo5Summary
+                    ? oppAo5Summary.count === 5
+                      ? formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)
+                      : `${oppAo5Summary.count}/5`
+                    : opponentInRoom?.score ?? 0}
+                </span>
               </div>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="font-mono text-xs font-bold text-zinc-300">#{room.roomCode}</span>
+              <div className="flex items-center gap-1.5 mt-1 text-[10.5px] font-bold text-slate-500">
+                <span>
+                  {(room.matchNumber ?? 1) > 1 ? `Trận #${room.matchNumber} · ` : ''}
+                  {isRoomAo5 ? 'Ao5 WCA' : room.format.replaceAll('_', ' ')} · Ván{' '}
+                  {isRoomAo5 ? `${Math.min(room.currentRound, 5)}/5` : room.currentRound}
+                </span>
+                <span>·</span>
                 <button
                   type="button"
                   onClick={copyCode}
-                  className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/15 text-[10px] font-bold text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-mono font-bold cursor-pointer transition-colors"
+                  title="Chép mã phòng"
                 >
-                  {copied ? <Check className="w-3 h-3 text-[#4ade80]" /> : <Copy className="w-3 h-3" />}
-                  {copied ? 'Đã chép' : 'Chép mã'}
+                  #{room.roomCode}
+                  {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                 </button>
               </div>
             </div>
 
-            {/* Right: Opponent */}
+            {/* Right: Opponent + Quick Actions */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="font-mono text-2xl sm:text-3xl font-black text-[#f87171] tab-nums">
-                {isRoomAo5 && oppAo5Summary
-                  ? oppAo5Summary.count === 5
-                    ? formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)
-                    : `${oppAo5Summary.count}/5`
-                  : opponentInRoom?.score ?? 0}
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-[#ef4444] text-white font-black text-xs uppercase truncate max-w-[130px]">
-                {opponentInRoom?.displayName ?? 'Đang chờ...'}
-              </span>
+              <div className="text-right min-w-0 hidden sm:block">
+                <div className="text-xs font-extrabold text-slate-900 truncate max-w-[120px]">
+                  {opponentInRoom?.displayName ?? 'Đang chờ...'}
+                </div>
+                <div className="text-[10.5px] font-semibold text-indigo-600">
+                  {opponentInRoom
+                    ? room.status === 'WAITING'
+                      ? oppReady
+                        ? '✓ Đã sẵn sàng'
+                        : 'Chờ xác nhận'
+                      : STATUS_LABELS[opponentInRoom.status]
+                    : 'Chưa vào'}
+                </div>
+              </div>
+              <div className="w-9 h-9 rounded-full bg-indigo-500 text-white flex items-center justify-center font-black text-sm shrink-0 shadow-sm">
+                {((opponentInRoom?.displayName ?? '?')[0] ?? '?').toUpperCase()}
+              </div>
+
+              <div className="flex items-center gap-1 pl-1 border-l border-slate-200/80">
+                <button
+                  type="button"
+                  onClick={copyWatchLink}
+                  className="p-2 rounded-full bg-white/90 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200/70 cursor-pointer transition-colors"
+                  title={`Copy link xem live (${room.spectatorCount ?? 0} đang xem)`}
+                >
+                  {watchLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleShareSoloCard()}
+                  className="p-2 rounded-full bg-white/90 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200/70 cursor-pointer transition-colors"
+                  title="Xuất Share Card trận đấu"
+                >
+                  {shareDone ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLeaveRoom}
+                  className="p-2 rounded-full bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white border border-rose-200/80 cursor-pointer transition-colors"
+                  title="Rời phòng"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* 3-Column Broadcast Arena: Me Cam (3) | Center Timer Arena (6) | Opponent Cam (3) */}
-          <div className="grid grid-cols-2 lg:grid-cols-12 gap-3 md:gap-4 items-stretch">
-            {/* Left Cam: Me */}
-            <div className="col-span-1 lg:col-span-3 lg:order-1">
-              <SoloBroadcastCamCard
-                name={meInRoom?.displayName ?? user.displayName}
-                isMe={true}
-                stream={soloMedia.localStream}
-                camEnabled={soloMedia.camEnabled}
-                micEnabled={soloMedia.micEnabled}
-                speaking={soloMedia.localSpeaking}
-                statusLabel={
-                  room.status === 'WAITING'
-                    ? 'Sẵn sàng vào trận'
-                    : STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']
-                }
-                reaction={myReaction}
-              />
-            </div>
-
-            {/* Right Cam: Opponent (sits beside Me on mobile, right column on desktop) */}
-            <div className="col-span-1 lg:col-span-3 lg:order-3">
-              <SoloBroadcastCamCard
-                name={opponentInRoom?.displayName ?? 'Đối thủ'}
-                isMe={false}
-                stream={soloMedia.remoteStream}
-                camEnabled={soloMedia.remoteCamEnabled}
-                micEnabled={soloMedia.remoteMicEnabled}
-                speaking={soloMedia.remoteSpeaking}
-                statusLabel={
-                  opponentInRoom
-                    ? STATUS_LABELS[opponentInRoom.status]
-                    : 'Đang chờ đối thủ...'
-                }
-                reaction={oppReaction}
-                waitingText={opponentInRoom ? undefined : 'Đang chờ vào phòng...'}
-              />
-            </div>
-
-            {/* Center Arena (6 cols on desktop, full width below cams on mobile) */}
-            <div className="col-span-2 lg:col-span-6 lg:order-2 flex flex-col">
+          {/* 8/4 Split Arena: Main Timer / Ready / Summary (8) | Cams + Chat Sidebar (4) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* Left 8/12: Primary Stage */}
+            <div className="lg:col-span-8 flex flex-col gap-3">
               {room.status === 'WAITING' ? (
                 opponentInRoom ? (
-                  <div className="neo-card p-6 md:p-8 text-center flex-1 flex flex-col items-center justify-center space-y-4">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fef08a] border-2 border-zinc-900 text-xs font-black uppercase">
-                      <Swords className="w-4 h-4 text-[#ef4444]" /> Đủ 2 người — Xác nhận sẵn sàng
-                    </div>
-                    <p className="text-xs font-bold text-zinc-600 max-w-md">
-                      Cả hai người chơi cần bấm <strong>Sẵn sàng</strong> để bắt đầu trận đấu (bạn có thể bật Cam/Mic hoặc chat trước).
+                  /* VS Ready-Check Card */
+                  <div className="rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-6 md:p-8 text-center flex-1 flex flex-col items-center justify-center space-y-5">
+                    <span className="px-3.5 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-extrabold inline-flex items-center gap-1.5">
+                      <Swords className="w-3.5 h-3.5" /> Đủ 2 người — Xác nhận sẵn sàng
+                    </span>
+                    <p className="text-xs font-medium text-slate-500 max-w-md">
+                      Cả hai cần bấm <strong>Sẵn sàng</strong> để bắt đầu trận đấu. Bạn có thể test Cam/Mic và chat bên cột phải trước khi vào trận.
                     </p>
 
-                    <div className="w-full max-w-md grid grid-cols-2 gap-2.5">
+                    <div className="w-full max-w-md grid grid-cols-2 gap-3">
                       <div
-                        className={`p-3 rounded-xl border-2 border-zinc-900 ${
-                          myReady ? 'bg-[#dcfce7]' : 'bg-zinc-50'
+                        className={`p-4 rounded-2xl border transition-all ${
+                          myReady
+                            ? 'bg-emerald-50/90 border-emerald-300 shadow-sm'
+                            : 'bg-white/80 border-slate-200/80'
                         }`}
                       >
-                        <div className="text-xs font-black truncate">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">
                           {meInRoom?.displayName ?? user.displayName} (Bạn)
                         </div>
                         <div
-                          className={`text-[11px] font-black mt-1 ${
-                            myReady ? 'text-emerald-700' : 'text-zinc-500'
+                          className={`text-[11px] font-bold mt-1 ${
+                            myReady ? 'text-emerald-600' : 'text-slate-400'
                           }`}
                         >
                           {myReady ? '✓ Đã sẵn sàng' : '○ Chờ xác nhận'}
@@ -1065,16 +1197,18 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       </div>
 
                       <div
-                        className={`p-3 rounded-xl border-2 border-zinc-900 ${
-                          oppReady ? 'bg-[#dcfce7]' : 'bg-zinc-50'
+                        className={`p-4 rounded-2xl border transition-all ${
+                          oppReady
+                            ? 'bg-emerald-50/90 border-emerald-300 shadow-sm'
+                            : 'bg-white/80 border-slate-200/80'
                         }`}
                       >
-                        <div className="text-xs font-black truncate">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">
                           {opponentInRoom.displayName}
                         </div>
                         <div
-                          className={`text-[11px] font-black mt-1 ${
-                            oppReady ? 'text-emerald-700' : 'text-zinc-500'
+                          className={`text-[11px] font-bold mt-1 ${
+                            oppReady ? 'text-emerald-600' : 'text-slate-400'
                           }`}
                         >
                           {oppReady ? '✓ Đã sẵn sàng' : '○ Chờ xác nhận'}
@@ -1083,14 +1217,14 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     </div>
 
                     {myReady ? (
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <span className="text-xs font-black text-emerald-700">
+                      <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        <span className="text-xs font-bold text-emerald-700">
                           ✓ Bạn đã sẵn sàng (1/2) — Đang chờ {opponentInRoom.displayName}...
                         </span>
                         <button
                           type="button"
                           onClick={() => void handleSetReady(false)}
-                          className="neo-btn bg-white text-zinc-900 px-3 py-1.5 text-xs"
+                          className="rounded-full bg-white hover:bg-slate-100 border border-slate-200 px-3.5 py-1.5 text-xs font-bold text-slate-700 cursor-pointer"
                         >
                           Hủy sẵn sàng
                         </button>
@@ -1099,7 +1233,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       <button
                         type="button"
                         onClick={() => void handleSetReady(true)}
-                        className="neo-btn bg-[#22c55e] text-zinc-950 px-6 py-3 text-sm inline-flex items-center gap-2"
+                        className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white px-7 py-3 text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_10px_24px_rgba(16,185,129,0.3)] cursor-pointer transition-all"
                       >
                         <Check className="w-4 h-4" />
                         {oppReady ? 'Đối thủ đã sẵn sàng — Bắt đầu ngay!' : 'Sẵn sàng bắt đầu trận'}
@@ -1107,16 +1241,31 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     )}
                   </div>
                 ) : (
-                  <div className="neo-card-yellow p-6 md:p-8 text-center flex-1 flex flex-col items-center justify-center space-y-3">
-                    <div className="text-sm font-black uppercase">Đang chờ đối thủ vào phòng...</div>
-                    <div className="text-4xl font-mono font-black tracking-widest">{room.roomCode}</div>
-                    <p className="text-xs font-bold text-zinc-700 max-w-md">
-                      Gửi mã trên cho bạn bè hoặc mời trực tiếp bạn đang Online bên dưới để bắt đầu trận Solo 1v1!
+                  /* Waiting for Opponent Card */
+                  <div className="rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-6 md:p-8 text-center flex-1 flex flex-col items-center justify-center space-y-4">
+                    <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold">
+                      Đang chờ đối thủ vào phòng...
+                    </span>
+                    <button
+                      type="button"
+                      onClick={copyCode}
+                      className="group px-6 py-3 rounded-2xl bg-indigo-50/90 hover:bg-indigo-100/90 border border-indigo-200/80 transition-colors cursor-pointer"
+                      title="Bấm để sao chép mã phòng"
+                    >
+                      <div className="text-4xl font-mono font-black tracking-widest text-indigo-700">
+                        {room.roomCode}
+                      </div>
+                      <div className="text-[11px] font-bold text-indigo-500 mt-1">
+                        {copied ? '✓ Đã sao chép mã phòng!' : 'Bấm vào mã để sao chép'}
+                      </div>
+                    </button>
+                    <p className="text-xs font-medium text-slate-500 max-w-md">
+                      Gửi mã trên cho bạn bè hoặc mời trực tiếp bạn đang Online bên dưới.
                     </p>
 
                     {onlineAvailableFriends.length > 0 && (
-                      <div className="w-full max-w-md pt-2 border-t-2 border-zinc-900/20 space-y-2">
-                        <div className="text-[11px] font-black uppercase text-zinc-800">
+                      <div className="w-full max-w-md pt-3 border-t border-slate-200/70 space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                           Mời nhanh bạn đang Online ({onlineAvailableFriends.length})
                         </div>
                         <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -1128,19 +1277,15 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                                 type="button"
                                 disabled={invited}
                                 onClick={() => void handleInviteFriend(friend)}
-                                className={`px-2.5 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer ${
+                                className={`px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all border ${
                                   invited
-                                    ? 'bg-[#dcfce7] text-emerald-800'
-                                    : 'bg-white hover:bg-[#22c55e] text-zinc-900'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-white hover:bg-indigo-600 hover:text-white text-slate-800 border-slate-200 shadow-xs'
                                 }`}
                               >
-                                <span className="w-2 h-2 rounded-full bg-[#22c55e] border border-zinc-900" />
+                                <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                 <span>{friend.displayName}</span>
-                                {invited ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-700" />
-                                ) : (
-                                  <Swords className="w-3.5 h-3.5 text-[#ef4444]" />
-                                )}
+                                {invited ? <Check className="w-3.5 h-3.5" /> : <Swords className="w-3.5 h-3.5" />}
                               </button>
                             );
                           })}
@@ -1149,396 +1294,417 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     )}
                   </div>
                 )
-              ) : (
-                <div className="neo-card p-4 md:p-5 flex-1 flex flex-col items-center justify-between gap-3 md:gap-4">
-                  {room.status === 'FINISHED' ? (
-                    <div className="py-5 text-center space-y-3 my-auto w-full max-w-md">
-                      <Trophy className="w-12 h-12 mx-auto text-[#facc15]" />
-                      <div className="inline-block px-2.5 py-0.5 rounded-full bg-zinc-900 text-[#facc15] text-[10px] font-black uppercase">
-                        Trận #{room.matchNumber ?? 1} • {room.format.replaceAll('_', ' ')}
-                      </div>
-                      <h3 className="text-2xl font-black">
-                        {room.winnerId === user.id
-                          ? 'CHÚC MỪNG! BẠN ĐÃ CHIẾN THẮNG!'
-                          : room.winnerId === null
-                            ? 'TRẬN ĐẤU HÒA!'
-                            : 'BẠN ĐÃ THUA TRẬN NÀY!'}
-                      </h3>
-                      {room.format === 'AO5' && myAo5Summary && oppAo5Summary && (
-                        <div className="space-y-1">
-                          <p className="text-lg font-mono font-black tab-nums">
-                            Ao5: {formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)} vs{' '}
-                            {formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)}
-                          </p>
-                          <p className="text-[11px] font-bold text-zinc-600">
-                            Chuẩn WCA: bỏ 1 nhanh nhất &amp; 1 chậm nhất, trung bình 3 ván giữa (hòa Ao5 xét Best Single).
-                          </p>
-                        </div>
-                      )}
+              ) : room.status === 'FINISHED' ? (
+                /* Post-Match Victory & Rematch Card */
+                <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-6 text-center flex-1 flex flex-col items-center justify-center space-y-4">
+                  <div className="w-14 h-14 rounded-3xl bg-amber-100 text-amber-500 flex items-center justify-center shadow-sm">
+                    <Trophy className="w-8 h-8" />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="px-3 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold">
+                      Trận #{room.matchNumber ?? 1} · {room.format.replaceAll('_', ' ')}
+                    </span>
+                    <h3 className="text-2xl font-black text-slate-900 pt-1">
+                      {room.winnerId === user.id
+                        ? 'Chúc mừng! Bạn đã chiến thắng!'
+                        : room.winnerId === null
+                          ? 'Trận đấu hòa!'
+                          : 'Bạn đã thua trận này'}
+                    </h3>
+                    {room.format === 'AO5' && myAo5Summary && oppAo5Summary && (
+                      <p className="text-base font-mono font-extrabold text-indigo-700 tab-nums">
+                        Ao5: {formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)} vs{' '}
+                        {formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)}
+                      </p>
+                    )}
+                  </div>
 
-                      {/* Rematch Panel */}
-                      <div className="p-3 rounded-xl bg-zinc-50 border-2 border-zinc-900 space-y-2.5">
-                        {opponentLeftRoom ? (
-                          <div className="text-xs font-black text-red-700">
-                            {opponentInRoom?.displayName ?? 'Đối thủ'} đã rời phòng — không thể đấu lại.
+                  {/* Rematch Controls */}
+                  <div className="w-full max-w-md p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+                    {opponentLeftRoom ? (
+                      <div className="text-xs font-bold text-rose-600">
+                        {opponentInRoom?.displayName ?? 'Đối thủ'} đã rời phòng — không thể đấu lại.
+                      </div>
+                    ) : (
+                      <>
+                        {oppRematchVoted && !myRematchVoted && (
+                          <div className="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-extrabold animate-pulse">
+                            🔥 {opponentInRoom?.displayName} muốn đấu lại ngay!
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-center gap-1.5">
+                          {(['FIRST_TO_5', 'BO5', 'AO5'] as const).map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              disabled={myRematchVoted}
+                              onClick={() => setRematchFormat(opt)}
+                              className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-all ${
+                                rematchFormat === opt
+                                  ? 'bg-indigo-600 text-white shadow-sm'
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {opt === 'FIRST_TO_5' ? 'FT5' : opt}
+                            </button>
+                          ))}
+                        </div>
+
+                        {myRematchVoted ? (
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <span className="text-xs font-bold text-emerald-700">
+                              ✓ Đã sẵn sàng (1/2) — Đang chờ {opponentInRoom?.displayName}...
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCancelRematch()}
+                              className="rounded-full bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-bold text-slate-700 cursor-pointer"
+                            >
+                              Hủy
+                            </button>
                           </div>
                         ) : (
-                          <>
-                            {oppRematchVoted && !myRematchVoted && (
-                              <div className="px-2.5 py-1.5 rounded-lg bg-[#fef08a] border-2 border-zinc-900 text-xs font-black text-zinc-900 animate-pulse">
-                                🔥 {opponentInRoom?.displayName} muốn đấu lại ngay!
-                              </div>
-                            )}
-
-                            <div className="flex items-center justify-center gap-1.5">
-                              {(['FIRST_TO_5', 'BO5', 'AO5'] as const).map((opt) => (
-                                <button
-                                  key={opt}
-                                  type="button"
-                                  disabled={myRematchVoted}
-                                  onClick={() => setRematchFormat(opt)}
-                                  className={`px-2 py-1 rounded-lg border-2 border-zinc-900 text-[11px] font-black cursor-pointer ${
-                                    rematchFormat === opt
-                                      ? 'bg-[#facc15] text-zinc-950'
-                                      : 'bg-white text-zinc-700'
-                                  }`}
-                                >
-                                  {opt === 'FIRST_TO_5' ? 'FT5' : opt}
-                                </button>
-                              ))}
-                            </div>
-
-                            {myRematchVoted ? (
-                              <div className="flex flex-wrap items-center justify-center gap-2">
-                                <span className="text-xs font-black text-emerald-700">
-                                  ✓ Đã sẵn sàng (1/2) — Đang chờ {opponentInRoom?.displayName}...
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleCancelRematch()}
-                                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-zinc-200 border-2 border-zinc-900 text-[11px] font-black cursor-pointer"
-                                >
-                                  Hủy
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={rematchBusy}
-                                onClick={() => void handleRequestRematch()}
-                                className="neo-btn w-full bg-[#22c55e] text-zinc-950 py-2.5 text-xs flex items-center justify-center gap-1.5"
-                              >
-                                <RotateCcw className="w-4 h-4" />
-                                {oppRematchVoted
-                                  ? 'Chấp nhận đấu lại ngay!'
-                                  : 'Đấu lại ngay (giữ nguyên phòng)'}
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                        {opponentInRoom && !opponentIsFriend && !opponentHasPendingReq && (
                           <button
                             type="button"
-                            disabled={addingOppFriend}
-                            onClick={() => void handleAddOpponentAsFriend()}
-                            className="neo-btn bg-[#facc15] text-zinc-950 px-3.5 py-2 text-xs inline-flex items-center gap-1.5"
+                            disabled={rematchBusy}
+                            onClick={() => void handleRequestRematch()}
+                            className="w-full py-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md cursor-pointer transition-all"
                           >
-                            <UserPlus className="w-3.5 h-3.5" />
-                            Kết bạn với {opponentInRoom.displayName}
+                            <RotateCcw className="w-4 h-4" />
+                            {oppRematchVoted
+                              ? 'Chấp nhận đấu lại ngay!'
+                              : 'Đấu lại ngay (giữ nguyên phòng)'}
                           </button>
                         )}
-                        <button
-                          onClick={handleLeaveRoom}
-                          className="neo-btn bg-[#3b82f6] text-white px-4 py-2 text-xs"
-                        >
-                          Quay lại sảnh Solo
-                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {opponentInRoom && !opponentIsFriend && !opponentHasPendingReq && (
+                      <button
+                        type="button"
+                        disabled={addingOppFriend}
+                        onClick={() => void handleAddOpponentAsFriend()}
+                        className="rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" /> Kết bạn với {opponentInRoom.displayName}
+                      </button>
+                    )}
+                    <button
+                      onClick={handleLeaveRoom}
+                      className="rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 px-4 py-2 text-xs font-bold cursor-pointer"
+                    >
+                      Quay lại sảnh Solo
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Active Live Timer Stage */
+                <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-4 sm:p-6 flex-1 flex flex-col items-center justify-between gap-4">
+                  {/* Scramble Pill */}
+                  <div className="w-full px-4 py-2.5 rounded-2xl bg-indigo-50/80 border border-indigo-100 text-center font-mono font-bold text-sm sm:text-base text-indigo-900">
+                    {room.currentScramble}
+                  </div>
+
+                  {/* Huge Clean Timer Area */}
+                  <div
+                    onPointerDown={handlePressDown}
+                    onPointerUp={handlePressUp}
+                    className="w-full py-6 md:py-10 text-center select-none touch-none cursor-pointer flex-1 flex flex-col items-center justify-center"
+                  >
+                    <div
+                      className={`text-7xl md:text-8xl font-mono font-extrabold tracking-tight tab-nums transition-colors ${
+                        phase === 'HOLDING'
+                          ? 'text-rose-500'
+                          : phase === 'READY'
+                            ? 'text-emerald-500'
+                            : phase === 'INSPECTING'
+                              ? 'text-amber-500'
+                              : 'text-slate-900'
+                      }`}
+                    >
+                      {meInRoom?.submittedCurrentRound
+                        ? 'DONE'
+                        : phase === 'INSPECTING'
+                          ? `${Math.max(0, inspectionLeft)}`
+                          : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
+                    </div>
+                    <p className="text-xs font-medium text-slate-500 mt-3">
+                      {meInRoom?.submittedCurrentRound
+                        ? 'Đã gửi kết quả · Đang chờ đối thủ hoàn thành...'
+                        : 'Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ'}
+                    </p>
+                  </div>
+
+                  {/* Compact Ao5 Strip when format === AO5 */}
+                  {isRoomAo5 && myAo5Summary && oppAo5Summary && (
+                    <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="p-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/70 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-extrabold text-emerald-800">
+                          <span>BẠN</span>
+                          {myAo5Summary.count === 4 && (
+                            <span className="font-mono">
+                              BPA {formatAo5Value(myAo5Summary.bpaMs, myAo5Summary.bpaDnf)} · WPA {formatAo5Value(myAo5Summary.wpaMs, myAo5Summary.wpaDnf)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-5 gap-1">
+                          {[0, 1, 2, 3, 4].map((idx) => {
+                            const r = room.rounds[idx];
+                            const eff = r ? (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs) : undefined;
+                            const pen = r ? (amIPlayer1 ? r.p1Penalty : r.p2Penalty) : 'OK';
+                            const dropped =
+                              myAo5Summary.count === 5 &&
+                              (myAo5Summary.bestIndex === idx || myAo5Summary.worstIndex === idx);
+                            const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
+                            return (
+                              <div
+                                key={idx}
+                                className={`px-1 py-0.5 rounded-lg font-mono text-[10px] font-bold text-center truncate ${
+                                  !r ? 'bg-white/60 text-slate-400' : dropped ? 'bg-slate-200/80 text-slate-500 line-through' : 'bg-white text-slate-800 shadow-2xs'
+                                }`}
+                              >
+                                {dropped ? `(${txt})` : txt}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 rounded-2xl bg-indigo-50/80 border border-indigo-200/70 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-extrabold text-indigo-800">
+                          <span>ĐỐI THỦ</span>
+                          {oppAo5Summary.count === 4 && (
+                            <span className="font-mono">
+                              BPA {formatAo5Value(oppAo5Summary.bpaMs, oppAo5Summary.bpaDnf)} · WPA {formatAo5Value(oppAo5Summary.wpaMs, oppAo5Summary.wpaDnf)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-5 gap-1">
+                          {[0, 1, 2, 3, 4].map((idx) => {
+                            const r = room.rounds[idx];
+                            const eff = r ? (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs) : undefined;
+                            const pen = r ? (amIPlayer1 ? r.p2Penalty : r.p1Penalty) : 'OK';
+                            const dropped =
+                              oppAo5Summary.count === 5 &&
+                              (oppAo5Summary.bestIndex === idx || oppAo5Summary.worstIndex === idx);
+                            const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
+                            return (
+                              <div
+                                key={idx}
+                                className={`px-1 py-0.5 rounded-lg font-mono text-[10px] font-bold text-center truncate ${
+                                  !r ? 'bg-white/60 text-slate-400' : dropped ? 'bg-slate-200/80 text-slate-500 line-through' : 'bg-white text-slate-800 shadow-2xs'
+                                }`}
+                              >
+                                {dropped ? `(${txt})` : txt}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      <div className="w-full p-2.5 rounded-xl bg-[#fef9c3] border-2 border-zinc-900 text-center font-mono font-extrabold text-sm">
-                        {room.currentScramble}
-                      </div>
-
-                      <div
-                        onPointerDown={handlePressDown}
-                        onPointerUp={handlePressUp}
-                        className="w-full py-4 md:py-6 text-center select-none touch-none cursor-pointer"
-                      >
-                        <div
-                          className={`text-6xl md:text-7xl font-mono font-black tab-nums ${
-                            phase === 'HOLDING'
-                              ? 'text-[#ef4444]'
-                              : phase === 'READY'
-                                ? 'text-[#16a34a]'
-                                : phase === 'INSPECTING'
-                                  ? 'text-[#f97316]'
-                                  : 'text-zinc-900'
-                          }`}
-                        >
-                          {meInRoom?.submittedCurrentRound
-                            ? 'DONE'
-                            : phase === 'INSPECTING'
-                              ? `${Math.max(0, inspectionLeft)}`
-                              : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
-                        </div>
-                        <p className="text-xs font-bold text-zinc-600 mt-2">
-                          {meInRoom?.submittedCurrentRound
-                            ? 'Đã gửi kết quả! Đang chờ đối thủ hoàn thành...'
-                            : 'Nhấn Space / Chạm để bắt đầu Inspection 15s & bấm giờ'}
-                        </p>
-                      </div>
-
-                      {/* Ao5 Compact Strip when format === AO5 */}
-                      {isRoomAo5 && myAo5Summary && oppAo5Summary && (
-                        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <div className="p-2 rounded-xl bg-[#dcfce7] border-2 border-zinc-900 space-y-1">
-                            <div className="flex items-center justify-between text-[10px] font-black">
-                              <span>BẠN</span>
-                              {myAo5Summary.count === 4 && (
-                                <span className="font-mono">
-                                  BPA {formatAo5Value(myAo5Summary.bpaMs, myAo5Summary.bpaDnf)} • WPA {formatAo5Value(myAo5Summary.wpaMs, myAo5Summary.wpaDnf)}
-                                </span>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-5 gap-1">
-                              {[0, 1, 2, 3, 4].map((idx) => {
-                                const r = room.rounds[idx];
-                                const eff = r ? (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs) : undefined;
-                                const pen = r ? (amIPlayer1 ? r.p1Penalty : r.p2Penalty) : 'OK';
-                                const dropped =
-                                  myAo5Summary.count === 5 &&
-                                  (myAo5Summary.bestIndex === idx || myAo5Summary.worstIndex === idx);
-                                const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
-                                return (
-                                  <div
-                                    key={idx}
-                                    className={`px-1 py-0.5 rounded border border-zinc-900 font-mono text-[10px] font-black text-center truncate ${
-                                      !r ? 'bg-white/60 text-zinc-400' : dropped ? 'bg-zinc-200 text-zinc-500 line-through' : 'bg-white'
-                                    }`}
-                                  >
-                                    {dropped ? `(${txt})` : txt}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <div className="p-2 rounded-xl bg-[#fee2e2] border-2 border-zinc-900 space-y-1">
-                            <div className="flex items-center justify-between text-[10px] font-black">
-                              <span>ĐỐI THỦ</span>
-                              {oppAo5Summary.count === 4 && (
-                                <span className="font-mono">
-                                  BPA {formatAo5Value(oppAo5Summary.bpaMs, oppAo5Summary.bpaDnf)} • WPA {formatAo5Value(oppAo5Summary.wpaMs, oppAo5Summary.wpaDnf)}
-                                </span>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-5 gap-1">
-                              {[0, 1, 2, 3, 4].map((idx) => {
-                                const r = room.rounds[idx];
-                                const eff = r ? (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs) : undefined;
-                                const pen = r ? (amIPlayer1 ? r.p2Penalty : r.p1Penalty) : 'OK';
-                                const dropped =
-                                  oppAo5Summary.count === 5 &&
-                                  (oppAo5Summary.bestIndex === idx || oppAo5Summary.worstIndex === idx);
-                                const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
-                                return (
-                                  <div
-                                    key={idx}
-                                    className={`px-1 py-0.5 rounded border border-zinc-900 font-mono text-[10px] font-black text-center truncate ${
-                                      !r ? 'bg-white/60 text-zinc-400' : dropped ? 'bg-zinc-200 text-zinc-500 line-through' : 'bg-white'
-                                    }`}
-                                  >
-                                    {dropped ? `(${txt})` : txt}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      <CubeNet2D scramble={room.currentScramble} stickerSize={12} />
-                    </>
                   )}
+
+                  {/* Compact CubeNet 2D Preview */}
+                  <div className={`transition-opacity duration-200 ${isSolvingFocus ? 'opacity-20' : 'opacity-100'}`}>
+                    <CubeNet2D scramble={room.currentScramble} stickerSize={10} />
+                  </div>
                 </div>
               )}
+
+              {/* Floating Frosted Media & Quick Sticker Dock */}
+              <div
+                className={`rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-sm px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 transition-opacity duration-200 ${
+                  isSolvingFocus ? 'opacity-20 pointer-events-none' : 'opacity-100'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void soloMedia.toggleMic()}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                      soloMedia.micEnabled
+                        ? 'bg-emerald-500 text-white shadow-sm'
+                        : 'bg-white/90 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                    }`}
+                  >
+                    {soloMedia.micEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5 text-rose-500" />}
+                    {soloMedia.micEnabled ? 'Mic ON' : 'Mic'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void soloMedia.toggleCam()}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                      soloMedia.camEnabled
+                        ? 'bg-emerald-500 text-white shadow-sm'
+                        : 'bg-white/90 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                    }`}
+                  >
+                    {soloMedia.camEnabled ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5 text-rose-500" />}
+                    {soloMedia.camEnabled ? 'Cam ON' : 'Cam'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={soloMedia.toggleSpeaker}
+                    className="px-3 py-1.5 rounded-full bg-white/90 hover:bg-slate-100 border border-slate-200/80 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    title={soloMedia.speakerMuted ? 'Bật tiếng đối thủ' : 'Tắt tiếng đối thủ'}
+                  >
+                    {soloMedia.speakerMuted ? (
+                      <VolumeX className="w-3.5 h-3.5 text-rose-500" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-indigo-500" />
+                    )}
+                    {soloMedia.speakerMuted ? 'Tắt loa' : 'Loa'}
+                  </button>
+
+                  {soloMedia.hasMultipleCameras && soloMedia.camEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => void soloMedia.switchCamera()}
+                      className="px-3 py-1.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <SwitchCamera className="w-3.5 h-3.5" /> Đổi cam
+                    </button>
+                  )}
+                </div>
+
+                {/* Quick Stickers */}
+                <div className="flex flex-wrap items-center gap-1">
+                  {QUICK_STICKERS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => void handleSendChatMessage(item.label, 'sticker')}
+                      className="px-2.5 py-1 rounded-full bg-white/90 hover:bg-amber-100 active:scale-95 border border-slate-200/80 text-[11px] font-bold text-slate-700 cursor-pointer transition-all"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatOpen((o) => {
+                        if (!o) setUnreadChat(0);
+                        return !o;
+                      });
+                    }}
+                    className={`lg:hidden px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                      chatOpen ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-700 border border-indigo-200'
+                    }`}
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Chat
+                    {unreadChat > 0 && !chatOpen && (
+                      <span className="px-1.5 rounded-full bg-rose-500 text-white text-[9.5px]">
+                        {unreadChat}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
 
-          {/* Bottom Media & Reaction Dock (Mẫu 04) */}
-          <div className="rounded-2xl border-[2.5px] border-zinc-900 bg-zinc-900 text-white px-3 py-2.5 shadow-[5px_5px_0px_#111827] flex flex-wrap items-center justify-between gap-2.5">
-            {/* Media Controls */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void soloMedia.toggleMic()}
-                className={`px-3 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  soloMedia.micEnabled ? 'bg-[#22c55e] text-zinc-950' : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
-                }`}
-              >
-                {soloMedia.micEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5 text-red-400" />}
-                {soloMedia.micEnabled ? 'Mic ON' : 'Mic OFF'}
-              </button>
+            {/* Right 4/12: Stacked Cams + Integrated Chat Sidebar (Auto-Dim Focus!) */}
+            <div
+              className={`lg:col-span-4 flex flex-col gap-3 transition-opacity duration-200 ${
+                isSolvingFocus ? 'opacity-20 pointer-events-none' : 'opacity-100'
+              }`}
+            >
+              {/* Side-by-Side Compact Cams */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <SoloBroadcastCamCard
+                  compact
+                  name={meInRoom?.displayName ?? user.displayName}
+                  isMe={true}
+                  stream={soloMedia.localStream}
+                  camEnabled={soloMedia.camEnabled}
+                  micEnabled={soloMedia.micEnabled}
+                  speaking={soloMedia.localSpeaking}
+                  statusLabel={
+                    room.status === 'WAITING'
+                      ? myReady
+                        ? '✓ Sẵn sàng'
+                        : 'Chờ Ready'
+                      : STATUS_LABELS[meInRoom?.status ?? 'SCRAMBLING']
+                  }
+                  reaction={myReaction}
+                />
+                <SoloBroadcastCamCard
+                  compact
+                  name={opponentInRoom?.displayName ?? 'Đối thủ'}
+                  isMe={false}
+                  stream={soloMedia.remoteStream}
+                  camEnabled={soloMedia.remoteCamEnabled}
+                  micEnabled={soloMedia.remoteMicEnabled}
+                  speaking={soloMedia.remoteSpeaking}
+                  statusLabel={
+                    opponentInRoom
+                      ? room.status === 'WAITING'
+                        ? oppReady
+                          ? '✓ Sẵn sàng'
+                          : 'Chờ Ready'
+                        : STATUS_LABELS[opponentInRoom.status]
+                      : 'Đang chờ...'
+                  }
+                  reaction={oppReaction}
+                  waitingText={opponentInRoom ? undefined : 'Chờ vào...'}
+                />
+              </div>
 
-              <button
-                type="button"
-                onClick={() => void soloMedia.toggleCam()}
-                className={`px-3 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  soloMedia.camEnabled ? 'bg-[#22c55e] text-zinc-950' : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
-                }`}
-              >
-                {soloMedia.camEnabled ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5 text-red-400" />}
-                {soloMedia.camEnabled ? 'Cam ON' : 'Cam OFF'}
-              </button>
-
-              <button
-                type="button"
-                onClick={soloMedia.toggleSpeaker}
-                className={`px-3 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  soloMedia.speakerMuted ? 'bg-zinc-700 text-zinc-300' : 'bg-zinc-800 text-white hover:bg-zinc-700'
-                }`}
-                title={soloMedia.speakerMuted ? 'Bật tiếng đối thủ' : 'Tắt tiếng đối thủ'}
-              >
-                {soloMedia.speakerMuted ? (
-                  <VolumeX className="w-3.5 h-3.5 text-red-400" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5" />
-                )}
-                {soloMedia.speakerMuted ? 'Tắt loa' : 'Âm lượng'}
-              </button>
-
-              {soloMedia.hasMultipleCameras && soloMedia.camEnabled && (
-                <button
-                  type="button"
-                  onClick={() => void soloMedia.switchCamera()}
-                  className="px-3 py-1.5 rounded-lg border-2 border-zinc-900 bg-[#facc15] text-zinc-950 text-xs font-black flex items-center gap-1.5 cursor-pointer hover:brightness-95"
-                  title="Đổi camera trước / sau"
-                >
-                  <SwitchCamera className="w-3.5 h-3.5" />
-                  Đổi cam
-                </button>
+              {/* Integrated Chat & Icon Panel */}
+              {chatOpen && (
+                <SoloChatPanel
+                  compact
+                  messages={chatMessages}
+                  currentUserId={user.id}
+                  onSendMessage={handleSendChatMessage}
+                />
               )}
             </div>
-
-            {/* Quick Stickers & Chat Toggle */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {QUICK_STICKERS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => void handleSendChatMessage(item.label, 'sticker')}
-                  className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-white/15 text-xs font-extrabold text-white cursor-pointer transition-transform"
-                >
-                  {item.label}
-                </button>
-              ))}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setChatOpen((o) => {
-                    if (!o) setUnreadChat(0);
-                    return !o;
-                  });
-                }}
-                className={`px-2.5 py-1.5 rounded-lg border-2 border-zinc-900 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer ${
-                  chatOpen ? 'bg-[#3b82f6] text-white' : 'bg-[#facc15] text-zinc-950'
-                }`}
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                Chat
-                {unreadChat > 0 && !chatOpen && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-[#ef4444] text-white text-[10px]">
-                    {unreadChat}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            {/* Leave Room */}
-            <button
-              type="button"
-              onClick={handleLeaveRoom}
-              className="px-3 py-1.5 rounded-lg bg-[#ef4444] hover:bg-[#dc2626] text-white border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Rời phòng
-            </button>
           </div>
 
-          {/* In-Match Chat & Icon Pack */}
-          {chatOpen && (
-            <SoloChatPanel
-              messages={chatMessages}
-              currentUserId={user.id}
-              onSendMessage={handleSendChatMessage}
-            />
-          )}
-
-          {/* Rounds Log */}
+          {/* Compact Rounds Log */}
           {room.rounds.length > 0 && (
-            <div className="neo-card p-4">
-              <h3 className="text-xs font-black uppercase mb-2">Diễn biến các ván</h3>
-              <div className="space-y-1.5 text-xs font-mono">
+            <div
+              className={`rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 p-3.5 transition-opacity duration-200 ${
+                isSolvingFocus ? 'opacity-20' : 'opacity-100'
+              }`}
+            >
+              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+                Diễn biến các ván ({room.rounds.length})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 text-xs font-mono">
                 {room.rounds.map((r) => (
                   <div
                     key={r.roundNumber}
-                    className="flex flex-wrap items-center justify-between px-3 py-2 rounded-lg bg-[#fef9c3] border-2 border-zinc-900 font-bold"
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white/85 border border-white/90 text-[11px]"
                   >
-                    <span>Ván #{r.roundNumber}</span>
-                    <span>
-                      {room.player1.displayName}: <strong>{formatSolveDisplay(r.p1EffectiveMs, r.p1Penalty)}</strong> vs{' '}
-                      {room.player2?.displayName}: <strong>{formatSolveDisplay(r.p2EffectiveMs, r.p2Penalty)}</strong>
+                    <span className="font-bold text-slate-400">#{r.roundNumber}</span>
+                    <span className="font-bold text-slate-800 truncate">
+                      {formatSolveDisplay(r.p1EffectiveMs, r.p1Penalty)} vs{' '}
+                      {formatSolveDisplay(r.p2EffectiveMs, r.p2Penalty)}
                     </span>
-                    <span className="text-[#16a34a]">
-                      {r.winnerId === null
-                        ? 'Hòa'
-                        : r.winnerId === room.player1.userId
-                          ? `${room.player1.displayName} thắng`
-                          : `${room.player2?.displayName} thắng`}
+                    <span
+                      className={`font-sans font-bold text-[10px] px-1.5 py-0.5 rounded-full ${
+                        r.winnerId === null
+                          ? 'bg-slate-100 text-slate-500'
+                          : r.winnerId === user.id
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-rose-100 text-rose-700'
+                      }`}
+                    >
+                      {r.winnerId === null ? 'Hòa' : r.winnerId === user.id ? 'Thắng' : 'Thua'}
                     </span>
                   </div>
                 ))}
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* Match History */}
-      {history.length > 0 && (
-        <div className="neo-card p-4">
-          <h3 className="text-sm font-black flex items-center gap-1.5 mb-3">
-            <History className="w-4 h-4" /> Lịch sử đối đầu gần đây
-          </h3>
-          <div className="space-y-2 text-xs">
-            {history.map((m) => (
-              <div
-                key={m.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border-2 border-zinc-900 font-bold"
-              >
-                <span className="font-mono text-zinc-500">#{m.roomCode} ({m.format})</span>
-                <span>
-                  {m.player1Name}{' '}
-                  <strong className="font-mono text-sm mx-1">
-                    {m.player1Score} - {m.player2Score}
-                  </strong>{' '}
-                  {m.player2Name}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded border border-zinc-900 ${
-                    m.winnerId === user.id ? 'bg-[#22c55e]' : m.winnerId ? 'bg-[#fee2e2]' : 'bg-zinc-200'
-                  }`}
-                >
-                  {m.winnerId === user.id ? 'THẮNG' : m.winnerId ? 'THUA' : 'HÒA'}
-                </span>
-              </div>
-            ))}
-          </div>
         </div>
       )}
     </div>
