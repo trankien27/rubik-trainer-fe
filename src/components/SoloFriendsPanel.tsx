@@ -46,7 +46,7 @@ export function SoloFriendsPanel({
   useEffect(() => {
     if (tab !== 'search') return;
     const q = searchQuery.trim();
-    if (q.length < 2) {
+    if (q.length < 1) {
       setSearchResults([]);
       return;
     }
@@ -55,12 +55,13 @@ export function SoloFriendsPanel({
       try {
         const res = await api.searchUsers(q);
         setSearchResults(res);
-      } catch {
+      } catch (err) {
         setSearchResults([]);
+        flashMsg(err instanceof Error ? err.message : 'Lỗi tìm kiếm người chơi.');
       } finally {
         setSearching(false);
       }
-    }, 280);
+    }, 220);
     return () => window.clearTimeout(timer);
   }, [searchQuery, tab]);
 
@@ -372,7 +373,7 @@ export function SoloFriendsPanel({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Nhập username hoặc tên hiển thị (tối thiểu 2 ký tự)..."
+              placeholder="Nhập tên hiển thị (có/không dấu) hoặc username..."
               className="neo-input w-full pl-9 text-xs py-2"
             />
           </div>
@@ -381,7 +382,7 @@ export function SoloFriendsPanel({
             <div className="text-xs font-bold text-zinc-500 px-1">Đang tìm kiếm...</div>
           )}
 
-          {!searching && searchQuery.trim().length >= 2 && searchResults.length === 0 && (
+          {!searching && searchQuery.trim().length >= 1 && searchResults.length === 0 && (
             <div className="text-xs font-bold text-zinc-500 px-1">
               Không tìm thấy người chơi nào khớp "{searchQuery.trim()}".
             </div>
