@@ -310,7 +310,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
   const meInRoom =
     room && user
-      ? room.player1.userId === user.id
+      ? room.player1?.userId === user.id
         ? room.player1
         : room.player2?.userId === user.id
           ? room.player2
@@ -319,13 +319,30 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
   const opponentInRoom =
     room && user
-      ? room.player1.userId === user.id
+      ? room.player1?.userId === user.id
         ? room.player2
-        : room.player1
+        : room.player2?.userId === user.id
+          ? room.player1
+          : null
       : null;
 
+  const lobbySpectators = room?.spectators ?? [];
+  const amISpectatorInLobby = Boolean(
+    room &&
+      user &&
+      !meInRoom &&
+      lobbySpectators.some((s) => s.userId.toLowerCase() === user.id.toLowerCase())
+  );
+  const effectiveSpectator = isSpectator || amISpectatorInLobby;
+  const isHost = Boolean(
+    room &&
+      user &&
+      ((room.hostUserId && room.hostUserId.toLowerCase() === user.id.toLowerCase()) ||
+        (!room.hostUserId && room.player1?.userId.toLowerCase() === user.id.toLowerCase()))
+  );
+
   const isRoomAo5 = room?.format === 'AO5';
-  const amIPlayer1 = Boolean(room && user && room.player1.userId === user.id);
+  const amIPlayer1 = Boolean(room && user && room.player1?.userId === user.id);
   const myAo5Summary =
     isRoomAo5 && room
       ? evaluateWcaAo5(room.rounds.map((r) => (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs)))
@@ -453,6 +470,64 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       await connRef.current.invoke('SetReady', activeRoom.roomCode, ready);
     } catch (err) {
       setError(extractHubError(err, 'Không thể xác nhận sẵn sàng.'));
+    }
+  }, []);
+
+  const handleSwitchSlot = useCallback(async (targetSlot: 'p1' | 'p2' | 'spectator') => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    setError(null);
+    try {
+      await connRef.current.invoke('SwitchSlot', activeRoom.roomCode, targetSlot);
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể đổi vị trí.'));
+    }
+  }, []);
+
+  const handleMoveUserToSlot = useCallback(
+    async (targetUserId: string, targetSlot: 'p1' | 'p2' | 'spectator') => {
+      const activeRoom = roomRef.current;
+      if (!activeRoom || !connRef.current) return;
+      setError(null);
+      try {
+        await connRef.current.invoke('MoveUserToSlot', activeRoom.roomCode, targetUserId, targetSlot);
+      } catch (err) {
+        setError(extractHubError(err, 'Không thể sắp xếp vị trí.'));
+      }
+    },
+    []
+  );
+
+  const handleSwapSides = useCallback(async () => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    setError(null);
+    try {
+      await connRef.current.invoke('SwapSides', activeRoom.roomCode);
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể đổi bên.'));
+    }
+  }, []);
+
+  const handleUpdateRoomFormat = useCallback(async (nextFormat: 'FIRST_TO_5' | 'BO5' | 'AO5') => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    setError(null);
+    try {
+      await connRef.current.invoke('UpdateRoomFormat', activeRoom.roomCode, nextFormat);
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể đổi thể thức.'));
+    }
+  }, []);
+
+  const handleStartMatch = useCallback(async () => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !connRef.current) return;
+    setError(null);
+    try {
+      await connRef.current.invoke('StartMatch', activeRoom.roomCode);
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể bắt đầu trận đấu.'));
     }
   }, []);
 
@@ -589,7 +664,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   async function handleShareSoloCard() {
     if (!room) return;
     const winnerName =
-      room.winnerId === room.player1.userId
+      room.player1 && room.winnerId === room.player1.userId
         ? room.player1.displayName
         : room.player2 && room.winnerId === room.player2.userId
           ? room.player2.displayName
@@ -597,12 +672,12 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     const payload = {
       title: `Solo 1v1 • ${room.format} • Phòng ${room.roomCode}`,
       badge: room.status === 'FINISHED' ? `WINNER: ${winnerName}` : `LIVE VÁN ${room.currentRound}`,
-      headline: `${room.player1.score} - ${room.player2?.score ?? 0}`,
-      subtitle: `${room.player1.displayName} vs ${room.player2?.displayName ?? 'Đang chờ'}`,
+      headline: `${room.player1?.score ?? 0} - ${room.player2?.score ?? 0}`,
+      subtitle: `${room.player1?.displayName ?? 'Bên Xanh'} vs ${room.player2?.displayName ?? 'Bên Đỏ'}`,
       scramble: room.currentScramble,
       playerName: user?.displayName ?? 'Cuber',
       stats: [
-        { label: room.player1.displayName, value: `${room.player1.score} điểm` },
+        { label: room.player1?.displayName ?? 'Player 1', value: `${room.player1?.score ?? 0} điểm` },
         { label: room.player2?.displayName ?? 'Player 2', value: `${room.player2?.score ?? 0} điểm` },
         { label: 'Số ván', value: `${room.rounds.length}` },
         { label: 'Khán giả', value: `${room.spectatorCount ?? 0}` },
@@ -706,38 +781,66 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       leftUserIds.some((id) => id.toLowerCase() === opponentInRoom.userId.toLowerCase())
   );
 
+  const p1Ready = Boolean(
+    room?.player1 &&
+      readyUserIds.some((id) => id.toLowerCase() === room.player1!.userId.toLowerCase())
+  );
+  const p2Ready = Boolean(
+    room?.player2 &&
+      readyUserIds.some((id) => id.toLowerCase() === room.player2!.userId.toLowerCase())
+  );
+  const bothSidesReady = p1Ready && p2Ready;
+  const hostDisplayName =
+    room?.player1?.userId === room?.hostUserId
+      ? room?.player1?.displayName
+      : room?.player2?.userId === room?.hostUserId
+        ? room?.player2?.displayName
+        : lobbySpectators.find((s) => s.userId === room?.hostUserId)?.displayName ??
+          room?.player1?.displayName ??
+          'Chủ phòng';
+
+  const lobbyMemberIds = new Set<string>(
+    [
+      room?.player1?.userId?.toLowerCase(),
+      room?.player2?.userId?.toLowerCase(),
+      ...lobbySpectators.map((s) => s.userId.toLowerCase()),
+    ].filter((x): x is string => Boolean(x))
+  );
+
   const isSolvingFocus =
     phase === 'HOLDING' || phase === 'READY' || phase === 'RUNNING';
 
   return (
-    <div className="rounded-[28px] bg-gradient-to-br from-indigo-100/80 via-rose-50/65 to-emerald-100/75 p-3.5 sm:p-5 border border-white/90 shadow-[0_18px_48px_rgba(99,102,241,0.12)] space-y-4">
-      {/* Top Mode Switcher + Realtime Status Bar (only in Lobby) */}
+    <div className="space-y-4">
+      {/* Top Mode Switcher + Realtime Status Bar (only outside room) */}
       {!room && (
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="inline-flex p-1 rounded-2xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-sm">
+          <div className="neo-card-sm p-1 inline-flex items-center gap-1">
             <button
               type="button"
               onClick={() => setSoloMode('online')}
-              className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all bg-indigo-600 text-white shadow-sm"
+              className="neo-btn px-4 py-2 text-xs flex items-center gap-1.5 text-white"
+              style={{ background: 'var(--rt-accent)', borderColor: 'transparent' }}
             >
               <Globe className="w-3.5 h-3.5" /> Solo Online
             </button>
             <button
               type="button"
               onClick={() => setSoloMode('local')}
-              className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all text-slate-600 hover:text-slate-900"
+              className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={{ color: 'var(--rt-text-muted)' }}
             >
               <Monitor className="w-3.5 h-3.5" /> Cùng 1 máy (2 người)
             </button>
           </div>
 
           <div
-            className={`px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 backdrop-blur-xl border ${
+            className={`px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border ${
               connected
-                ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80'
+                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/25'
                 : connectionState === 'reconnecting'
-                  ? 'bg-amber-50/90 text-amber-700 border-amber-200/80'
-                  : 'bg-rose-50/90 text-rose-700 border-rose-200/80'
+                  ? 'bg-amber-500/10 text-amber-600 border-amber-500/25'
+                  : 'bg-rose-500/10 text-rose-600 border-rose-500/25'
             }`}
           >
             <span
@@ -967,75 +1070,648 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
             />
           </div>
         </div>
-      ) : isSpectator ? (
-        /* ===== SPECTATOR LIVE BROADCAST VIEW (GLASS) ===== */
+      ) : room.status === 'WAITING' && !isSpectator ? (
+        /* ===== MÀN CUSTOM LOBBY (ĐỒNG BỘ THEME WEB APP — CHỌN BÊN & KHÁN GIẢ) ===== */
         <div className="space-y-4">
-          <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          {/* Lobby Header Bar */}
+          <div className="neo-card px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                style={{ background: 'rgba(239, 68, 68, 0.10)', color: '#ef4444' }}
+              >
+                <Swords className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                    Phòng chờ Solo 1v1
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600">
+                    ● ONLINE
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyCode}
+                    className="px-2.5 py-0.5 rounded-md font-mono text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                    style={{ background: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+                  >
+                    #{room.roomCode}
+                    {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                    <span>{copied ? 'Đã sao chép' : 'Sao chép'}</span>
+                  </button>
+                </div>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
+                  Chủ phòng: <strong style={{ color: 'var(--rt-text)' }}>{hostDisplayName}</strong> · Chọn bên thi đấu hoặc xuống khu vực khán giả bất cứ lúc nào
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="p-1 rounded-xl inline-flex items-center gap-1"
+                style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
+              >
+                {([
+                  { id: 'FIRST_TO_5', label: 'First to 5' },
+                  { id: 'BO5', label: 'BO5 (Chạm 3)' },
+                  { id: 'AO5', label: 'Ao5 (WCA 5 ván)' },
+                ] as const).map((opt) => {
+                  const active = room.format === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() => void handleUpdateRoomFormat(opt.id)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:cursor-default"
+                      style={
+                        active
+                          ? { background: '#f59e0b', color: '#ffffff' }
+                          : { color: 'var(--rt-text-muted)' }
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={handleLeaveRoom}
+                className="neo-btn px-3.5 py-2 text-xs text-red-600 hover:bg-red-500 hover:text-white inline-flex items-center gap-1.5"
+                style={{ background: 'var(--rt-surface)' }}
+              >
+                <LogOut className="w-3.5 h-3.5" /> Rời phòng
+              </button>
+            </div>
+          </div>
+
+          {/* Main 8/4 Custom Lobby Split */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* LEFT 8/12: 2 Battle Sides + Spectator Bench + Action Bar */}
+            <div className="lg:col-span-8 flex flex-col gap-4">
+              {/* 2 Sides Card */}
+              <div className="neo-card p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                      Đội hình thi đấu (1v1)
+                    </span>
+                    <span className="text-xs" style={{ color: 'var(--rt-text-muted)' }}>
+                      · Bấm vào ô trống để chuyển bên
+                    </span>
+                  </div>
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSwapSides()}
+                      className="neo-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                      style={{ background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }}
+                    >
+                      ⇄ Đổi bên
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-11 gap-3 items-stretch">
+                  {([
+                    {
+                      slotKey: 'p1' as const,
+                      label: 'Bên Xanh · P1',
+                      player: room.player1,
+                      isReady: p1Ready,
+                      accent: '#0071e3',
+                      soft: 'rgba(0, 113, 227, 0.10)',
+                    },
+                    {
+                      slotKey: 'p2' as const,
+                      label: 'Bên Đỏ · P2',
+                      player: room.player2,
+                      isReady: p2Ready,
+                      accent: '#ef4444',
+                      soft: 'rgba(239, 68, 68, 0.10)',
+                    },
+                  ]).map((side, idx) => (
+                    <div key={side.slotKey} className="contents">
+                      {idx === 1 && (
+                        <div className="md:col-span-1 flex items-center justify-center py-1">
+                          <div
+                            className="w-9 h-9 rounded-full flex items-center justify-center font-mono text-xs font-extrabold"
+                            style={{
+                              background: 'var(--rt-surface-soft)',
+                              border: 'var(--rt-border-subtle)',
+                              color: 'var(--rt-text-muted)',
+                            }}
+                          >
+                            VS
+                          </div>
+                        </div>
+                      )}
+                      <div className="md:col-span-5">
+                        {!side.player ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleSwitchSlot(side.slotKey)}
+                            className="w-full h-full min-h-[160px] p-4 rounded-xl flex flex-col items-center justify-center gap-2 cursor-pointer text-center transition-colors"
+                            style={{
+                              border: '1.5px dashed rgba(148, 163, 184, 0.45)',
+                              background: 'var(--rt-surface-soft)',
+                            }}
+                          >
+                            <span
+                              className="px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                              style={{ background: side.soft, color: side.accent }}
+                            >
+                              {side.label}
+                            </span>
+                            <div
+                              className="w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold"
+                              style={{
+                                background: 'var(--rt-surface)',
+                                border: 'var(--rt-border-subtle)',
+                                color: 'var(--rt-text-muted)',
+                              }}
+                            >
+                              +
+                            </div>
+                            <div className="text-xs font-bold" style={{ color: 'var(--rt-text)' }}>
+                              Vị trí đang trống
+                            </div>
+                            <div className="text-[11px]" style={{ color: 'var(--rt-text-muted)' }}>
+                              Nhấn để chuyển sang {side.label}
+                            </div>
+                          </button>
+                        ) : (
+                          <div
+                            className="neo-card-sm h-full min-h-[160px] overflow-hidden flex flex-col justify-between"
+                            style={{ borderTop: `3px solid ${side.accent}` }}
+                          >
+                            <div className="p-4 space-y-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className="px-2 py-0.5 rounded-md text-[11px] font-bold"
+                                  style={{ background: side.soft, color: side.accent }}
+                                >
+                                  {side.label}
+                                </span>
+                                {side.isReady ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600">
+                                    ✓ Đã sẵn sàng
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="px-2 py-0.5 rounded-full text-[11px] font-bold"
+                                    style={{
+                                      background: 'var(--rt-surface-soft)',
+                                      color: 'var(--rt-text-muted)',
+                                    }}
+                                  >
+                                    Đang chờ...
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-3">
+                                <div
+                                  className="w-11 h-11 rounded-xl text-white font-extrabold text-base flex items-center justify-center shrink-0"
+                                  style={{ background: side.accent }}
+                                >
+                                  {(side.player.displayName[0] ?? 'C').toUpperCase()}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className="text-sm font-extrabold truncate"
+                                      style={{ color: 'var(--rt-text)' }}
+                                    >
+                                      {side.player.displayName}
+                                    </span>
+                                    {side.player.userId.toLowerCase() ===
+                                      (room.hostUserId ?? '').toLowerCase() && (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600">
+                                        Chủ phòng
+                                      </span>
+                                    )}
+                                    {side.player.userId.toLowerCase() === user.id.toLowerCase() && (
+                                      <span
+                                        className="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                        style={{
+                                          background: 'var(--rt-accent-soft)',
+                                          color: 'var(--rt-accent)',
+                                        }}
+                                      >
+                                        Bạn
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div
+                                    className="text-xs mt-0.5"
+                                    style={{ color: 'var(--rt-text-muted)' }}
+                                  >
+                                    {side.isReady ? 'Đã khóa vị trí' : 'Chờ xác nhận sẵn sàng'}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div
+                              className="px-4 py-2.5 flex items-center justify-between gap-2"
+                              style={{
+                                background: 'var(--rt-surface-soft)',
+                                borderTop: 'var(--rt-border-subtle)',
+                              }}
+                            >
+                              {side.player.userId.toLowerCase() === user.id.toLowerCase() ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSwitchSlot('spectator')}
+                                  className="text-[11px] font-semibold cursor-pointer hover:underline"
+                                  style={{ color: 'var(--rt-text-muted)' }}
+                                >
+                                  ↓ Xuống Khán giả
+                                </button>
+                              ) : isHost ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleMoveUserToSlot(side.player!.userId, 'spectator')
+                                  }
+                                  className="text-[11px] font-semibold text-red-600 cursor-pointer hover:underline"
+                                >
+                                  ↓ Chuyển xuống Khán giả
+                                </button>
+                              ) : (
+                                <span
+                                  className="text-[11px] font-medium"
+                                  style={{ color: 'var(--rt-text-muted)' }}
+                                >
+                                  Đang ở {side.label}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Spectator Bench */}
+              <div className="neo-card p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                        Khán giả ({lobbySpectators.length})
+                      </span>
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[11px] font-bold"
+                        style={{
+                          background: 'var(--rt-surface-soft)',
+                          color: 'var(--rt-text-muted)',
+                        }}
+                      >
+                        Xem trực tiếp
+                      </span>
+                    </div>
+                    <p className="text-xs mt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
+                      Khán giả tự động vào chế độ xem live Scramble, đồng hồ và tỷ số khi trận đấu bắt đầu.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={copyWatchLink}
+                      className="neo-btn px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                      style={{ background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }}
+                    >
+                      {watchLinkCopied ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                      {watchLinkCopied ? 'Đã chép link xem' : 'Link xem live'}
+                    </button>
+                    {meInRoom && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSwitchSlot('spectator')}
+                        className="neo-btn px-3 py-1.5 text-xs"
+                        style={{ background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }}
+                      >
+                        Chuyển xuống Khán giả
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 min-h-[40px] items-center pt-1">
+                  {lobbySpectators.length === 0 ? (
+                    <span className="text-xs" style={{ color: 'var(--rt-text-muted)' }}>
+                      Chưa có khán giả nào trong phòng.
+                    </span>
+                  ) : (
+                    lobbySpectators.map((spec) => (
+                      <div
+                        key={spec.userId}
+                        className="px-3 py-1.5 rounded-xl flex items-center gap-2"
+                        style={{
+                          background: 'var(--rt-surface-soft)',
+                          border: 'var(--rt-border-subtle)',
+                        }}
+                      >
+                        <span className="w-6 h-6 rounded-md bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center">
+                          {(spec.displayName[0] ?? 'K').toUpperCase()}
+                        </span>
+                        <span className="text-xs font-bold" style={{ color: 'var(--rt-text)' }}>
+                          {spec.displayName}
+                          {spec.userId.toLowerCase() === user.id.toLowerCase() ? ' (Bạn)' : ''}
+                        </span>
+                        {isHost && !room.player1 && (
+                          <button
+                            type="button"
+                            onClick={() => void handleMoveUserToSlot(spec.userId, 'p1')}
+                            className="text-[11px] font-bold cursor-pointer ml-1"
+                            style={{ color: '#0071e3' }}
+                          >
+                            ↑ P1
+                          </button>
+                        )}
+                        {isHost && !room.player2 && (
+                          <button
+                            type="button"
+                            onClick={() => void handleMoveUserToSlot(spec.userId, 'p2')}
+                            className="text-[11px] font-bold cursor-pointer ml-1"
+                            style={{ color: '#ef4444' }}
+                          >
+                            ↑ P2
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Bottom Ready / Start Action Bar */}
+              <div className="neo-card px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  {!room.player1 || !room.player2 ? (
+                    <span style={{ color: 'var(--rt-text-muted)' }}>
+                      Cần đủ 2 người ở Bên Xanh (P1) và Bên Đỏ (P2) để bắt đầu.
+                    </span>
+                  ) : bothSidesReady ? (
+                    <span className="text-emerald-600 font-bold">
+                      ✓ Cả 2 bên đã sẵn sàng!{' '}
+                      {isHost ? 'Bạn có thể bấm Bắt đầu ngay.' : 'Đang chờ chủ phòng bấm Bắt đầu...'}
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--rt-text-muted)' }}>
+                      Sẵn sàng:{' '}
+                      <strong style={{ color: 'var(--rt-text)' }}>
+                        {(p1Ready ? 1 : 0) + (p2Ready ? 1 : 0)}/2
+                      </strong>{' '}
+                      người chơi
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {meInRoom ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleSetReady(!myReady)}
+                      className={`neo-btn px-4 py-2.5 text-xs ${
+                        myReady ? 'bg-emerald-600 text-white' : ''
+                      }`}
+                      style={
+                        myReady
+                          ? { borderColor: 'transparent' }
+                          : { background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }
+                      }
+                    >
+                      {myReady ? '✓ Đã sẵn sàng (Bấm để hủy)' : 'Xác nhận Sẵn sàng'}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-semibold px-2" style={{ color: 'var(--rt-text-muted)' }}>
+                      Bạn đang ở hàng ghế Khán giả
+                    </span>
+                  )}
+
+                  {isHost && (
+                    <button
+                      type="button"
+                      disabled={!bothSidesReady}
+                      onClick={() => void handleStartMatch()}
+                      className="neo-btn px-5 py-2.5 text-xs text-white"
+                      style={{ background: '#ef4444', borderColor: 'transparent' }}
+                    >
+                      Bắt đầu trận đấu
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT 4/12: Invite Online Friends + Lobby Chat */}
+            <div className="lg:col-span-4 flex flex-col gap-4">
+              {/* Online Friends Invite */}
+              <div className="neo-card p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                    Mời bạn bè vào phòng
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600">
+                    {friendsOverview.friends.filter((f) => f.isOnline).length} online
+                  </span>
+                </div>
+
+                {friendsOverview.friends.filter((f) => f.isOnline).length === 0 ? (
+                  <p className="text-xs py-2" style={{ color: 'var(--rt-text-muted)' }}>
+                    Hiện chưa có bạn bè nào đang online. Bạn có thể chép mã{' '}
+                    <strong className="font-mono">#{room.roomCode}</strong> gửi cho bạn bè.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-[210px] overflow-y-auto pr-0.5">
+                    {friendsOverview.friends
+                      .filter((f) => f.isOnline)
+                      .map((friend) => {
+                        const alreadyInLobby = lobbyMemberIds.has(friend.userId.toLowerCase());
+                        const invited = Boolean(invitedUserIds[friend.userId]);
+                        return (
+                          <div
+                            key={friend.userId}
+                            className="px-3 py-2 rounded-xl flex items-center justify-between gap-2"
+                            style={{
+                              background: 'var(--rt-surface-soft)',
+                              border: 'var(--rt-border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="relative shrink-0">
+                                <div
+                                  className="w-8 h-8 rounded-lg text-white text-xs font-bold flex items-center justify-center"
+                                  style={{ background: 'var(--rt-accent)' }}
+                                >
+                                  {(friend.displayName[0] ?? 'B').toUpperCase()}
+                                </div>
+                                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white absolute -bottom-0.5 -right-0.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div
+                                  className="text-xs font-bold truncate"
+                                  style={{ color: 'var(--rt-text)' }}
+                                >
+                                  {friend.displayName}
+                                </div>
+                                <div
+                                  className="text-[11px] font-mono"
+                                  style={{ color: 'var(--rt-text-muted)' }}
+                                >
+                                  {friend.bestSingleMs
+                                    ? `PB ${formatMs(friend.bestSingleMs)}`
+                                    : `${friend.soloWins}W - ${friend.soloLosses}L`}
+                                </div>
+                              </div>
+                            </div>
+                            {alreadyInLobby ? (
+                              <span
+                                className="px-2 py-1 rounded-md text-[11px] font-bold"
+                                style={{
+                                  background: 'var(--rt-surface)',
+                                  color: 'var(--rt-text-muted)',
+                                }}
+                              >
+                                Trong phòng
+                              </span>
+                            ) : invited ? (
+                              <span className="px-2 py-1 rounded-md text-[11px] font-bold bg-emerald-500/15 text-emerald-600">
+                                ✓ Đã mời
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleInviteFriend(friend)}
+                                className="neo-btn px-3 py-1 text-[11px] text-white"
+                                style={{ background: 'var(--rt-accent)', borderColor: 'transparent' }}
+                              >
+                                + Mời
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+
+              {/* Lobby Chat */}
+              <div className="flex-1">
+                <SoloChatPanel
+                  compact
+                  messages={chatMessages}
+                  currentUserId={user.id}
+                  onSendMessage={handleSendChatMessage}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : effectiveSpectator ? (
+        /* ===== SPECTATOR LIVE BROADCAST VIEW ===== */
+        <div className="space-y-4">
+          <div className="neo-card p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="px-2.5 py-1 rounded-full bg-rose-500 text-white text-[11px] font-extrabold flex items-center gap-1">
                 <Eye className="w-3.5 h-3.5" /> LIVE ({room.spectatorCount ?? 1})
               </span>
-              <span className="font-mono text-sm font-extrabold text-slate-800">
+              <span className="font-mono text-sm font-extrabold" style={{ color: 'var(--rt-text)' }}>
                 Phòng #{room.roomCode} · {room.format}
               </span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={copyWatchLink}
-                className="rounded-full bg-white hover:bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                className="neo-btn px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                style={{ background: 'var(--rt-surface)', color: 'var(--rt-text)' }}
               >
                 {watchLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 {watchLinkCopied ? 'Đã copy link' : 'Copy link xem'}
               </button>
               <button
                 onClick={() => void handleShareSoloCard()}
-                className="rounded-full bg-white hover:bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                className="neo-btn px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                style={{ background: 'var(--rt-surface)', color: 'var(--rt-text)' }}
               >
-                <Share2 className="w-3.5 h-3.5 text-indigo-600" /> {shareDone ? 'Đã xuất ảnh' : 'Share Card'}
+                <Share2 className="w-3.5 h-3.5" style={{ color: 'var(--rt-accent)' }} /> {shareDone ? 'Đã xuất ảnh' : 'Share Card'}
               </button>
               <button
                 onClick={() => void handleLeaveRoom()}
-                className="rounded-full bg-rose-500 hover:bg-rose-600 text-white px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="neo-btn bg-rose-500 hover:bg-rose-600 text-white px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                style={{ borderColor: 'transparent' }}
               >
                 <LogOut className="w-3.5 h-3.5" /> Rời xem
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {[room.player1, room.player2].map((p, idx) => (
-              <div
-                key={idx}
-                className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 p-5 flex items-center justify-between gap-3 shadow-sm"
-              >
-                <div>
-                  <div className="text-[11px] font-bold text-slate-400">Người chơi {idx + 1}</div>
-                  <div className="text-lg font-extrabold text-slate-900">
-                    {p ? p.displayName : 'Đang chờ đối thủ...'}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-8 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[room.player1, room.player2].map((p, idx) => (
+                  <div
+                    key={idx}
+                    className="neo-card p-5 flex items-center justify-between gap-3"
+                    style={{ borderTop: `3px solid ${idx === 0 ? '#0071e3' : '#ef4444'}` }}
+                  >
+                    <div>
+                      <div className="text-[11px] font-bold" style={{ color: 'var(--rt-text-muted)' }}>
+                        {idx === 0 ? 'Bên Xanh · P1' : 'Bên Đỏ · P2'}
+                      </div>
+                      <div className="text-lg font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                        {p ? p.displayName : 'Đang chờ đối thủ...'}
+                      </div>
+                      {p && (
+                        <span
+                          className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                          style={{ background: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+                        >
+                          {STATUS_LABELS[p.status] ?? p.status}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-mono text-4xl font-black tab-nums" style={{ color: 'var(--rt-text)' }}>
+                      {p ? p.score : '—'}
+                    </div>
                   </div>
-                  {p && (
-                    <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold">
-                      {STATUS_LABELS[p.status] ?? p.status}
-                    </span>
-                  )}
-                </div>
-                <div className="font-mono text-4xl font-black text-slate-900 tab-nums">
-                  {p ? p.score : '—'}
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
 
-          <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-extrabold uppercase text-indigo-600">
-                Scramble Ván {room.currentRound}
-              </div>
-              <div className="font-mono text-sm font-bold text-slate-800 mt-0.5">
-                {room.currentScramble}
+              <div className="neo-card p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase" style={{ color: 'var(--rt-accent)' }}>
+                    Scramble Ván {room.currentRound}
+                  </div>
+                  <div className="font-mono text-sm font-bold mt-0.5" style={{ color: 'var(--rt-text)' }}>
+                    {room.currentScramble}
+                  </div>
+                </div>
+                <CubeNet2D scramble={room.currentScramble} stickerSize={10} />
               </div>
             </div>
-            <CubeNet2D scramble={room.currentScramble} stickerSize={10} />
+
+            {amISpectatorInLobby && (
+              <div className="lg:col-span-4">
+                <SoloChatPanel
+                  compact
+                  messages={chatMessages}
+                  currentUserId={user.id}
+                  onSendMessage={handleSendChatMessage}
+                />
+              </div>
+            )}
           </div>
         </div>
       ) : (

@@ -136,13 +136,18 @@ export interface SoloRoomInvite {
   sentAtUtc: string;
 }
 
+export interface SoloSpectatorView {
+  userId: string;
+  displayName: string;
+}
+
 export interface SoloRoomSnapshot {
   roomCode: string;
   format: 'FIRST_TO_5' | 'BO5' | 'AO5';
   status: 'WAITING' | 'IN_PROGRESS' | 'FINISHED';
   currentRound: number;
   currentScramble: string;
-  player1: SoloPlayerView;
+  player1: SoloPlayerView | null;
   player2: SoloPlayerView | null;
   winnerId: string | null;
   p1Ao5Ms: number | null;
@@ -154,6 +159,8 @@ export interface SoloRoomSnapshot {
   leftUserIds?: string[];
   chatMessages?: SoloChatMessage[];
   readyUserIds?: string[];
+  hostUserId?: string;
+  spectators?: SoloSpectatorView[];
 }
 
 export interface FriendItemDto {
