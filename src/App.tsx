@@ -632,16 +632,16 @@ export default function App() {
     <div className="min-h-screen flex flex-col md:flex-row">
       {/* Desktop Left Sidebar — Pattern 4: Hover-to-Peek + Pin (Arc / Figma style) */}
       <div
-        className={`hidden md:block shrink-0 relative z-30 transition-[width,opacity] duration-[550ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
-          sidebarPinned ? 'w-60' : 'w-[72px]'
+        className={`hidden md:block shrink-0 relative z-40 transition-[width,opacity] duration-300 ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
+          sidebarPinned ? 'w-64' : 'w-[72px]'
         } ${focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
         onMouseEnter={() => setSidebarHovered(true)}
         onMouseLeave={() => setSidebarHovered(false)}
       >
         <aside
-          className={`app-sidebar fixed left-0 top-0 bottom-0 flex flex-col justify-between transition-[width,padding,box-shadow] duration-[550ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
+          className={`app-sidebar fixed left-0 top-0 bottom-0 z-40 flex flex-col justify-between transition-[width,padding,box-shadow] duration-300 ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
             sidebarExpanded
-              ? `w-60 p-3.5 ${!sidebarPinned ? 'shadow-2xl' : ''}`
+              ? `w-64 p-3.5 ${!sidebarPinned ? 'shadow-2xl' : ''}`
               : 'w-[72px] p-2.5'
           }`}
         >
@@ -652,7 +652,7 @@ export default function App() {
                 type="button"
                 onClick={() => go(ROUTES.timer)}
                 title="RubikTrainer"
-                className="flex items-center gap-2.5 text-left cursor-pointer min-w-0 py-1"
+                className="flex items-center gap-2.5 text-left cursor-pointer min-w-0 py-1 focus:outline-none"
               >
                 <div className="grid grid-cols-2 gap-0.5 p-1.5 bg-zinc-900 rounded-xl shadow-sm shrink-0">
                   <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
@@ -661,11 +661,11 @@ export default function App() {
                   <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
                 </div>
                 <div
-                  className={`min-w-0 overflow-hidden transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
-                    sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
+                  className={`min-w-0 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
+                    sidebarExpanded ? 'opacity-100 max-w-[168px]' : 'opacity-0 max-w-0'
                   }`}
                 >
-                  <h1 className="app-brand-title text-base font-black tracking-tight leading-none whitespace-nowrap">
+                  <h1 className="app-brand-title text-[15px] font-black tracking-tight leading-none whitespace-nowrap">
                     RUBIKTRAINER
                   </h1>
                   <span className="text-[11px] font-semibold text-zinc-500 block mt-0.5 whitespace-nowrap">

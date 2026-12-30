@@ -293,10 +293,8 @@ html[data-theme="classic"] {
 }
 
 .app-sidebar {
-  background: var(--rt-header-bg);
+  background: var(--rt-surface-strong);
   border-right: var(--rt-border);
-  backdrop-filter: var(--rt-blur);
-  -webkit-backdrop-filter: var(--rt-blur);
 }
 
 .app-mobile-nav {

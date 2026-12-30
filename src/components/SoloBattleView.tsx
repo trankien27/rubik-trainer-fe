@@ -906,22 +906,25 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       )}
 
       {!room ? (
-        /* ===== MÀN 1: SẢNH SOLO (GLASSMORPHISM 7/5 COMMAND LOBBY) ===== */
+        /* ===== MÀN 1: SẢNH SOLO (NATIVE WEBAPP THEME) ===== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left 7/12: Unified Create + Join Card + Recent History */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-5 space-y-5">
+            <div className="neo-card p-5 space-y-5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-md">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ background: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+                  >
                     <Swords className="w-5 h-5" />
                   </span>
                   <div>
-                    <h2 className="text-base font-extrabold text-slate-900 leading-tight">
+                    <h2 className="text-base font-extrabold leading-tight" style={{ color: 'var(--rt-text)' }}>
                       Đấu trường Solo 1v1
                     </h2>
-                    <p className="text-xs font-medium text-slate-500">
-                      Chung Scramble · Chat &amp; Icon · Xác nhận sẵn sàng trước trận
+                    <p className="text-xs font-medium mt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
+                      Tạo Custom Lobby · Chọn bên &amp; Khán giả · Chung Scramble thời gian thực
                     </p>
                   </div>
                 </div>
@@ -929,7 +932,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
               {/* Format Cards */}
               <div className="space-y-2">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <label className="block text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
                   Chọn thể thức thi đấu
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -944,17 +947,17 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                         key={opt.id}
                         type="button"
                         onClick={() => setFormat(opt.id as 'FIRST_TO_5' | 'BO5' | 'AO5')}
-                        className={`p-3 rounded-2xl text-left cursor-pointer transition-all border ${
+                        className="neo-btn p-3 text-left"
+                        style={
                           active
-                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
-                            : 'bg-white/80 hover:bg-white text-slate-800 border-slate-200/80'
-                        }`}
+                            ? { background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }
+                            : { background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }
+                        }
                       >
                         <div className="text-xs font-extrabold">{opt.label}</div>
                         <div
-                          className={`text-[10.5px] font-medium mt-0.5 ${
-                            active ? 'text-indigo-100' : 'text-slate-500'
-                          }`}
+                          className="text-[10.5px] font-medium mt-0.5"
+                          style={{ color: active ? 'rgba(255,255,255,0.85)' : 'var(--rt-text-muted)' }}
                         >
                           {opt.sub}
                         </div>
@@ -968,18 +971,19 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 type="button"
                 onClick={handleCreateRoom}
                 disabled={!connected}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50 text-white font-extrabold text-sm shadow-[0_8px_20px_rgba(99,102,241,0.3)] cursor-pointer transition-all"
+                className="neo-btn w-full py-3 font-extrabold text-sm"
+                style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
               >
-                ⚔️ Tạo phòng mới &amp; Lấy mã mời
+                Tạo phòng Lobby &amp; Lấy mã mời
               </button>
 
               {/* Soft Divider */}
               <div className="flex items-center gap-3">
-                <div className="flex-1 h-px bg-slate-200/80" />
-                <span className="text-[11px] font-semibold text-slate-400">
+                <div className="flex-1 h-px" style={{ background: 'var(--rt-border-subtle)' }} />
+                <span className="text-[11px] font-semibold" style={{ color: 'var(--rt-text-muted)' }}>
                   hoặc vào bằng mã phòng 6 ký tự
                 </span>
-                <div className="flex-1 h-px bg-slate-200/80" />
+                <div className="flex-1 h-px" style={{ background: 'var(--rt-border-subtle)' }} />
               </div>
 
               {/* Inline Join / Watch Form */}
@@ -991,13 +995,14 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                   }
                   placeholder="Nhập mã (VD: RBK492)"
                   maxLength={8}
-                  className="flex-1 rounded-2xl bg-white/90 border border-slate-200 focus:border-indigo-400 focus:outline-none px-4 py-2.5 font-mono text-sm font-bold tracking-widest uppercase text-center sm:text-left text-slate-800 placeholder:text-slate-400"
+                  className="neo-input flex-1 font-mono text-sm font-bold tracking-widest uppercase text-center sm:text-left"
                 />
                 <div className="flex gap-2">
                   <button
                     type="submit"
                     disabled={!connected || !joinCode.trim()}
-                    className="flex-1 sm:flex-none px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer transition-colors shadow-sm"
+                    className="neo-btn flex-1 sm:flex-none px-4 py-2.5 text-white text-xs font-extrabold"
+                    style={{ background: 'var(--rt-accent)', borderColor: 'transparent' }}
                   >
                     Vào phòng
                   </button>
@@ -1005,9 +1010,10 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     type="button"
                     onClick={() => void handleWatchRoom()}
                     disabled={!connected || !joinCode.trim()}
-                    className="px-3.5 py-2.5 rounded-2xl bg-white/90 hover:bg-white disabled:opacity-45 text-slate-700 border border-slate-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    className="neo-btn px-3.5 py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                    style={{ background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }}
                   >
-                    <Eye className="w-3.5 h-3.5 text-indigo-500" /> Xem Live
+                    <Eye className="w-3.5 h-3.5" style={{ color: 'var(--rt-accent)' }} /> Xem Live
                   </button>
                 </div>
               </form>
@@ -1015,9 +1021,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
             {/* Compact Recent Match History */}
             {history.length > 0 && (
-              <div className="rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.08)] p-4 space-y-2.5">
-                <h3 className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-indigo-500" /> Lịch sử đối đầu gần đây
+              <div className="neo-card p-4 space-y-2.5">
+                <h3 className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: 'var(--rt-text)' }}>
+                  <History className="w-4 h-4" style={{ color: 'var(--rt-accent)' }} /> Lịch sử đối đầu gần đây
                 </h3>
                 <div className="space-y-1.5">
                   {history.slice(0, 6).map((m) => {
@@ -1026,14 +1032,15 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     return (
                       <div
                         key={m.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/80 border border-white/90 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs"
+                        style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
                       >
-                        <span className="font-mono text-[11px] font-semibold text-slate-400">
+                        <span className="font-mono text-[11px] font-semibold" style={{ color: 'var(--rt-text-muted)' }}>
                           #{m.roomCode} · {m.format}
                         </span>
-                        <span className="font-semibold text-slate-700">
+                        <span className="font-semibold" style={{ color: 'var(--rt-text)' }}>
                           {m.player1Name}{' '}
-                          <strong className="font-mono text-sm text-slate-900 mx-1">
+                          <strong className="font-mono text-sm mx-1">
                             {m.player1Score} — {m.player2Score}
                           </strong>{' '}
                           {m.player2Name}
@@ -1078,7 +1085,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
             <div className="flex items-center gap-3.5">
               <div
                 className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                style={{ background: 'rgba(239, 68, 68, 0.10)', color: '#ef4444' }}
+                style={{ background: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
               >
                 <Swords className="w-5 h-5" />
               </div>
@@ -1127,7 +1134,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       className="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:cursor-default"
                       style={
                         active
-                          ? { background: '#f59e0b', color: '#ffffff' }
+                          ? { background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
                           : { color: 'var(--rt-text-muted)' }
                       }
                     >
@@ -1213,7 +1220,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                           <button
                             type="button"
                             onClick={() => void handleSwitchSlot(side.slotKey)}
-                            className="w-full h-full min-h-[160px] p-4 rounded-xl flex flex-col items-center justify-center gap-2 cursor-pointer text-center transition-colors"
+                            className="w-full h-full min-h-[160px] p-4 rounded-xl flex flex-col items-center justify-center gap-2.5 cursor-pointer text-center transition-colors"
                             style={{
                               border: '1.5px dashed rgba(148, 163, 184, 0.45)',
                               background: 'var(--rt-surface-soft)',
@@ -1226,20 +1233,16 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                               {side.label}
                             </span>
                             <div
-                              className="w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold"
+                              className="neo-btn px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5"
                               style={{
                                 background: 'var(--rt-surface)',
-                                border: 'var(--rt-border-subtle)',
-                                color: 'var(--rt-text-muted)',
+                                color: 'var(--rt-text)',
                               }}
                             >
-                              +
-                            </div>
-                            <div className="text-xs font-bold" style={{ color: 'var(--rt-text)' }}>
-                              Vị trí đang trống
+                              ⇄ Đổi chỗ sang bên này
                             </div>
                             <div className="text-[11px]" style={{ color: 'var(--rt-text-muted)' }}>
-                              Nhấn để chuyển sang {side.label}
+                              Vị trí đang trống
                             </div>
                           </button>
                         ) : (
@@ -1505,8 +1508,8 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       type="button"
                       disabled={!bothSidesReady}
                       onClick={() => void handleStartMatch()}
-                      className="neo-btn px-5 py-2.5 text-xs text-white"
-                      style={{ background: '#ef4444', borderColor: 'transparent' }}
+                      className="neo-btn px-5 py-2.5 text-xs"
+                      style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
                     >
                       Bắt đầu trận đấu
                     </button>
@@ -1725,9 +1728,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
             </div>
           )}
 
-          {/* Frosted Top HUD Bar (1 compact row) */}
+          {/* Top HUD Bar (1 compact row) */}
           <div
-            className={`rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-[0_10px_28px_rgba(99,102,241,0.1)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-opacity duration-200 ${
+            className={`neo-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-opacity duration-200 ${
               isSolvingFocus ? 'opacity-30' : 'opacity-100'
             }`}
           >
@@ -1972,15 +1975,21 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 )
               ) : room.status === 'FINISHED' ? (
                 /* Post-Match Victory & Rematch Card */
-                <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-6 text-center flex-1 flex flex-col items-center justify-center space-y-4">
-                  <div className="w-14 h-14 rounded-3xl bg-amber-100 text-amber-500 flex items-center justify-center shadow-sm">
-                    <Trophy className="w-8 h-8" />
+                <div className="neo-card p-6 text-center flex-1 flex flex-col items-center justify-center space-y-4">
+                  <div
+                    className="w-12 h-12 rounded-xl flex items-center justify-center"
+                    style={{ background: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+                  >
+                    <Trophy className="w-6 h-6" />
                   </div>
                   <div className="space-y-1">
-                    <span className="px-3 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold">
+                    <span
+                      className="px-3 py-0.5 rounded-md text-[11px] font-bold"
+                      style={{ background: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+                    >
                       Trận #{room.matchNumber ?? 1} · {room.format.replaceAll('_', ' ')}
                     </span>
-                    <h3 className="text-2xl font-black text-slate-900 pt-1">
+                    <h3 className="text-2xl font-black pt-1" style={{ color: 'var(--rt-text)' }}>
                       {room.winnerId === user.id
                         ? 'Chúc mừng! Bạn đã chiến thắng!'
                         : room.winnerId === null
@@ -1988,7 +1997,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                           : 'Bạn đã thua trận này'}
                     </h3>
                     {room.format === 'AO5' && myAo5Summary && oppAo5Summary && (
-                      <p className="text-base font-mono font-extrabold text-indigo-700 tab-nums">
+                      <p className="text-base font-mono font-extrabold tab-nums" style={{ color: 'var(--rt-accent)' }}>
                         Ao5: {formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)} vs{' '}
                         {formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)}
                       </p>
@@ -1996,7 +2005,10 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                   </div>
 
                   {/* Rematch Controls */}
-                  <div className="w-full max-w-md p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+                  <div
+                    className="w-full max-w-md p-4 rounded-xl space-y-3"
+                    style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
+                  >
                     {opponentLeftRoom ? (
                       <div className="text-xs font-bold text-rose-600">
                         {opponentInRoom?.displayName ?? 'Đối thủ'} đã rời phòng — không thể đấu lại.
@@ -2004,8 +2016,11 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     ) : (
                       <>
                         {oppRematchVoted && !myRematchVoted && (
-                          <div className="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-extrabold animate-pulse">
-                            🔥 {opponentInRoom?.displayName} muốn đấu lại ngay!
+                          <div
+                            className="px-3 py-1.5 rounded-lg text-xs font-extrabold"
+                            style={{ background: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
+                          >
+                            {opponentInRoom?.displayName} muốn đấu lại ngay!
                           </div>
                         )}
 
@@ -2016,11 +2031,12 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                               type="button"
                               disabled={myRematchVoted}
                               onClick={() => setRematchFormat(opt)}
-                              className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-all ${
+                              className="neo-btn px-3 py-1 text-[11px]"
+                              style={
                                 rematchFormat === opt
-                                  ? 'bg-indigo-600 text-white shadow-sm'
-                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                              }`}
+                                  ? { background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }
+                                  : { background: 'var(--rt-surface)', color: 'var(--rt-text-muted)' }
+                              }
                             >
                               {opt === 'FIRST_TO_5' ? 'FT5' : opt}
                             </button>
@@ -2029,13 +2045,14 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
                         {myRematchVoted ? (
                           <div className="flex flex-wrap items-center justify-center gap-2">
-                            <span className="text-xs font-bold text-emerald-700">
+                            <span className="text-xs font-bold text-emerald-600">
                               ✓ Đã sẵn sàng (1/2) — Đang chờ {opponentInRoom?.displayName}...
                             </span>
                             <button
                               type="button"
                               onClick={() => void handleCancelRematch()}
-                              className="rounded-full bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-bold text-slate-700 cursor-pointer"
+                              className="neo-btn px-3 py-1 text-[11px]"
+                              style={{ background: 'var(--rt-surface)', color: 'var(--rt-text)' }}
                             >
                               Hủy
                             </button>
@@ -2045,7 +2062,8 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                             type="button"
                             disabled={rematchBusy}
                             onClick={() => void handleRequestRematch()}
-                            className="w-full py-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md cursor-pointer transition-all"
+                            className="neo-btn w-full py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                            style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
                           >
                             <RotateCcw className="w-4 h-4" />
                             {oppRematchVoted
@@ -2063,14 +2081,16 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                         type="button"
                         disabled={addingOppFriend}
                         onClick={() => void handleAddOpponentAsFriend()}
-                        className="rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                        className="neo-btn px-4 py-2 text-xs inline-flex items-center gap-1.5"
+                        style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
                       >
                         <UserPlus className="w-3.5 h-3.5" /> Kết bạn với {opponentInRoom.displayName}
                       </button>
                     )}
                     <button
                       onClick={handleLeaveRoom}
-                      className="rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 px-4 py-2 text-xs font-bold cursor-pointer"
+                      className="neo-btn px-4 py-2 text-xs"
+                      style={{ background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }}
                     >
                       Quay lại sảnh Solo
                     </button>
@@ -2078,9 +2098,12 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 </div>
               ) : (
                 /* Active Live Timer Stage */
-                <div className="rounded-3xl bg-white/80 backdrop-blur-xl border border-white/90 shadow-[0_12px_32px_rgba(99,102,241,0.1)] p-4 sm:p-6 flex-1 flex flex-col items-center justify-between gap-4">
+                <div className="neo-card p-4 sm:p-6 flex-1 flex flex-col items-center justify-between gap-4">
                   {/* Scramble Pill */}
-                  <div className="w-full px-4 py-2.5 rounded-2xl bg-indigo-50/80 border border-indigo-100 text-center font-mono font-bold text-sm sm:text-base text-indigo-900">
+                  <div
+                    className="w-full px-4 py-2.5 rounded-xl text-center font-mono font-bold text-sm sm:text-base"
+                    style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)', color: 'var(--rt-text)' }}
+                  >
                     {room.currentScramble}
                   </div>
 
@@ -2190,9 +2213,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 </div>
               )}
 
-              {/* Floating Frosted Media & Quick Sticker Dock */}
+              {/* Media & Quick Sticker Dock */}
               <div
-                className={`rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 shadow-sm px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 transition-opacity duration-200 ${
+                className={`neo-card px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 transition-opacity duration-200 ${
                   isSolvingFocus ? 'opacity-20 pointer-events-none' : 'opacity-100'
                 }`}
               >
@@ -2347,7 +2370,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
           {/* Compact Rounds Log */}
           {room.rounds.length > 0 && (
             <div
-              className={`rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 p-3.5 transition-opacity duration-200 ${
+              className={`neo-card p-3.5 transition-opacity duration-200 ${
                 isSolvingFocus ? 'opacity-20' : 'opacity-100'
               }`}
             >

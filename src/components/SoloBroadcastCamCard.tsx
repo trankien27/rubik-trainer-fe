@@ -44,24 +44,16 @@ export function SoloBroadcastCamCard({
 
   return (
     <div
-      className={`relative rounded-2xl overflow-hidden bg-slate-900 text-white transition-all border ${
+      className={`relative rounded-xl overflow-hidden bg-slate-900 text-white transition-all border ${
         compact ? 'h-[132px] sm:h-[144px]' : 'h-[190px] sm:h-[220px]'
       } ${
         speaking
-          ? isMe
-            ? 'border-emerald-400 ring-2 ring-emerald-400/70 shadow-[0_8px_24px_rgba(16,185,129,0.28)]'
-            : 'border-indigo-400 ring-2 ring-indigo-400/70 shadow-[0_8px_24px_rgba(99,102,241,0.28)]'
-          : 'border-white/40 shadow-[0_8px_24px_rgba(15,23,42,0.16)]'
+          ? 'border-[#0071e3] ring-2 ring-[#0071e3]/50'
+          : 'border-slate-700'
       }`}
     >
-      {/* Soft dark gradient when camera is off */}
-      <div
-        className={`absolute inset-0 ${
-          isMe
-            ? 'bg-gradient-to-br from-slate-800 via-slate-900 to-emerald-950/90'
-            : 'bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950/90'
-        }`}
-      />
+      {/* Solid dark background when camera is off */}
+      <div className="absolute inset-0 bg-slate-900" />
 
       {/* Video element */}
       <video
@@ -80,8 +72,8 @@ export function SoloBroadcastCamCard({
           <div
             className={`${
               compact ? 'w-10 h-10 text-base' : 'w-14 h-14 text-xl'
-            } rounded-full border-2 border-white/75 flex items-center justify-center font-black mb-1 shadow-md ${
-              isMe ? 'bg-emerald-500' : 'bg-indigo-500'
+            } rounded-full border-2 border-white/60 flex items-center justify-center font-black mb-1 ${
+              isMe ? 'bg-[#0071e3]' : 'bg-slate-600'
             }`}
           >
             {initial}
