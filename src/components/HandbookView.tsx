@@ -32,6 +32,7 @@ import { api } from '../lib/api';
 import type { AlgPracticeSolveDto, SolveDto, UserDto } from '../types/api';
 import { AlgPracticeView, type PracticeAttempt, type PracticeStore } from './AlgPracticeView';
 import { Cube3DPreview } from './Cube3DPreview';
+import { LastLayerPreview2D } from './LastLayerPreview2D';
 import { LlComboTrainerView } from './LlComboTrainerView';
 
 const LEARNED_STORAGE_KEY = 'rubik_trainer_cfop_learned_v1';
@@ -283,7 +284,7 @@ export function HandbookView({
   }
 
   function handleOpenPopup(caseId: string) {
-    setPopupMode('3d');
+    setPopupMode(activeCat === 'zbll' ? '2d' : '3d');
     setUseSecondaryVideo(false);
     setPopupCaseId(caseId);
   }
@@ -719,14 +720,11 @@ export function HandbookView({
                               className="w-20 h-20 md:w-24 md:h-24 object-contain select-none transition-transform duration-150 group-hover:scale-105"
                             />
                           ) : (
-                            <div className="w-20 h-20 md:w-24 md:h-24 rounded-xl bg-gradient-to-br from-purple-100 to-indigo-100 border-2 border-zinc-900 flex flex-col items-center justify-center p-1.5 text-center select-none">
-                              <span className="text-[10px] font-black uppercase text-purple-700 tracking-wider">
-                                {activeMeta.shortLabel}
-                              </span>
-                              <span className="font-mono text-lg md:text-xl font-black text-zinc-900 leading-tight mt-0.5">
-                                {item.code}
-                              </span>
-                            </div>
+                            <LastLayerPreview2D
+                              algorithm={item.algorithm}
+                              size={88}
+                              className="transition-transform duration-150 group-hover:scale-105"
+                            />
                           )}
                           <div className="w-full px-1.5 py-1 rounded-md bg-zinc-50 border border-zinc-900 font-mono text-[10px] md:text-[11px] font-bold text-zinc-900 leading-tight line-clamp-2 text-center">
                             {item.algorithm}
@@ -884,7 +882,7 @@ export function HandbookView({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex justify-center items-center py-6 bg-[#fffdf5] rounded-xl border-2 border-zinc-900 h-[244px]">
+                  <div className="flex justify-center items-center py-4 bg-[#fffdf5] rounded-xl border-2 border-zinc-900 h-[244px]">
                     {popupEntry.item.image ? (
                       <img
                         src={popupEntry.item.image}
@@ -892,17 +890,7 @@ export function HandbookView({
                         className="w-48 h-48 object-contain select-none"
                       />
                     ) : (
-                      <div className="w-44 h-44 rounded-2xl bg-gradient-to-br from-purple-100 to-indigo-100 border-2 border-zinc-900 flex flex-col items-center justify-center p-4 text-center">
-                        <span className="text-xs font-black uppercase text-purple-700">
-                          {activeMeta.shortLabel}
-                        </span>
-                        <span className="font-mono text-3xl font-black text-zinc-900 mt-1">
-                          {popupEntry.item.code}
-                        </span>
-                        <span className="text-[11px] font-bold text-zinc-600 mt-1">
-                          Chuyển sang 3D để xem mô phỏng trực tiếp
-                        </span>
-                      </div>
+                      <LastLayerPreview2D algorithm={popupEntry.item.algorithm} size={204} />
                     )}
                   </div>
                 )}

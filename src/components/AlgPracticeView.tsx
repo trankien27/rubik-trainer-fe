@@ -27,6 +27,7 @@ import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
 import type { AlgPracticeSolveDto, SolvePenalty, UserDto } from '../types/api';
 import { Cube3DPreview } from './Cube3DPreview';
+import { LastLayerPreview2D } from './LastLayerPreview2D';
 
 export interface PracticeCaseItem {
   item: CfopCase;
@@ -649,11 +650,15 @@ export function AlgPracticeView({
                 className="w-full rounded-xl bg-[#fffdf5] border-2 border-zinc-900 py-4 flex flex-col items-center justify-center gap-2 hover:bg-[#fef9c3]/50 transition-colors cursor-pointer"
                 title="Bấm để xem mô hình 3D"
               >
-                <img
-                  src={activeEntry.item.image}
-                  alt={`${categoryMeta.shortLabel} ${activeEntry.item.label}`}
-                  className="w-28 h-28 object-contain select-none"
-                />
+                {activeEntry.item.image ? (
+                  <img
+                    src={activeEntry.item.image}
+                    alt={`${categoryMeta.shortLabel} ${activeEntry.item.label}`}
+                    className="w-28 h-28 object-contain select-none"
+                  />
+                ) : (
+                  <LastLayerPreview2D algorithm={activeEntry.item.algorithm} size={112} />
+                )}
                 <span className="text-[11px] font-black text-[#2563eb]">
                   Bấm để xem mô hình 3D ↗
                 </span>
