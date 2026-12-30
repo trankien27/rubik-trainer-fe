@@ -16,6 +16,9 @@ interface Cube3DPreviewProps {
   algorithm: string;
   category: CfopCategoryKey;
   mode?: 'alg' | 'scramble';
+  setupMoves?: string;
+  jumpToStepSignal?: { step: number; nonce: number } | null;
+  onStepChange?: (currentStep: number, totalSteps: number) => void;
 }
 
 const SPEED_OPTIONS = [
@@ -25,10 +28,20 @@ const SPEED_OPTIONS = [
   { value: 2.5, label: '2.5x' },
 ];
 
-export function Cube3DPreview({ algorithm, category, mode = 'alg' }: Cube3DPreviewProps) {
+export function Cube3DPreview({
+  algorithm,
+  category,
+  mode = 'alg',
+  setupMoves,
+  jumpToStepSignal,
+  onStepChange,
+}: Cube3DPreviewProps) {
   const isScrambleMode = mode === 'scramble';
+  const hasSetup = setupMoves !== undefined;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const ctrlRef = useRef<MatteRubik3DController | null>(null);
+  const onStepChangeRef = useRef(onStepChange);
+  onStepChangeRef.current = onStepChange;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -37,7 +50,7 @@ export function Cube3DPreview({ algorithm, category, mode = 'alg' }: Cube3DPrevi
   const [totalSteps, setTotalSteps] = useState(0);
   const [tempo, setTempo] = useState<number>(1);
   const tempoRef = useRef<number>(1);
-  const [fullColor, setFullColor] = useState<boolean>(isScrambleMode);
+  const [fullColor, setFullColor] = useState<boolean>(isScrambleMode || hasSetup);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,8 +71,9 @@ export function Cube3DPreview({ algorithm, category, mode = 'alg' }: Cube3DPrevi
         const ctrl = new MatteRubik3DController(containerRef.current, {
           algorithm,
           category,
-          fullColor: isScrambleMode ? true : fullColor,
+          fullColor: isScrambleMode || hasSetup ? true : fullColor,
           startSolved: isScrambleMode,
+          setupMoves,
           tempoScale: tempoRef.current,
           callbacks: {
             onStateChange: (s) => {
@@ -68,6 +82,7 @@ export function Cube3DPreview({ algorithm, category, mode = 'alg' }: Cube3DPrevi
               setProgress(s.progress);
               setCurrentStep(s.currentStep);
               setTotalSteps(s.totalSteps);
+              onStepChangeRef.current?.(s.currentStep, s.totalSteps);
             },
           },
         });
@@ -88,7 +103,12 @@ export function Cube3DPreview({ algorithm, category, mode = 'alg' }: Cube3DPrevi
       ctrlRef.current = null;
       if (host) host.innerHTML = '';
     };
-  }, [algorithm, category, fullColor, isScrambleMode]);
+  }, [algorithm, category, fullColor, isScrambleMode, hasSetup, setupMoves]);
+
+  useEffect(() => {
+    if (!jumpToStepSignal) return;
+    ctrlRef.current?.jumpToStep(jumpToStepSignal.step);
+  }, [jumpToStepSignal]);
 
   useEffect(() => {
     tempoRef.current = tempo;

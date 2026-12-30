@@ -14,6 +14,7 @@ import {
   BarChart3,
   Activity,
   ListOrdered,
+  FlaskConical,
   Menu,
   X,
   Pin,
@@ -48,6 +49,9 @@ const HandbookView = lazy(() =>
 );
 const CfopSplitTimerView = lazy(() =>
   import('./components/CfopSplitTimerView').then((m) => ({ default: m.CfopSplitTimerView }))
+);
+const CfopLabView = lazy(() =>
+  import('./components/CfopLabView').then((m) => ({ default: m.CfopLabView }))
 );
 const DailyOllPllView = lazy(() =>
   import('./components/DailyOllPllView').then((m) => ({ default: m.DailyOllPllView }))
@@ -569,6 +573,7 @@ export default function App() {
         { id: 'daily-oll-pll', label: 'OLL + PLL Daily', path: ROUTES.cfopDaily, active: route.screen === 'daily-oll-pll', icon: Sparkles, badge: 'Mới' },
         { id: 'combo', label: 'Combo OLL + PLL', path: ROUTES.cfopCombo, active: isComboActive, icon: Flame },
         { id: 'splits', label: 'Đo 4 pha CFOP', path: ROUTES.cfopSplits, active: route.screen === 'cfop-splits', icon: BarChart3 },
+        { id: 'cfop-lab', label: 'CFOP Lab', path: ROUTES.cfopLab, active: route.screen === 'cfop-lab', icon: FlaskConical, badge: 'Mới' },
       ],
     },
     {
@@ -970,6 +975,10 @@ export default function App() {
           {route.screen === 'daily-oll-pll' && <DailyOllPllView user={user} />}
 
           {route.screen === 'cfop-splits' && <CfopSplitTimerView />}
+
+          {route.screen === 'cfop-lab' && (
+            <CfopLabView recentSolves={solves} onNavigate={(path) => navigate(path)} />
+          )}
 
           {route.screen === 'analytics' && (
             <PlayerAnalyticsView

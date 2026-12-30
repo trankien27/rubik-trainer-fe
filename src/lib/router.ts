@@ -10,6 +10,7 @@ export type AppRoute =
   | { screen: 'handbook'; category: CfopCategoryKey; subview: 'browse' | 'combo' }
   | { screen: 'daily-oll-pll' }
   | { screen: 'cfop-splits' }
+  | { screen: 'cfop-lab' }
   | { screen: 'whats-new' }
   | { screen: 'admin' };
 
@@ -27,6 +28,7 @@ export const ROUTES = {
   cfopCombo: '/cfop/combo',
   cfopDaily: '/cfop/daily',
   cfopSplits: '/cfop/splits',
+  cfopLab: '/cfop/lab',
   whatsNew: '/whats-new',
   admin: '/admin',
 } as const;
@@ -90,6 +92,9 @@ export function parseRoute(pathname: string, search = ''): AppRoute {
   }
   if (cleanPath === '/cfop/splits') {
     return { screen: 'cfop-splits' };
+  }
+  if (cleanPath === '/cfop/lab') {
+    return { screen: 'cfop-lab' };
   }
   if (cleanPath === '/whats-new') {
     return { screen: 'whats-new' };

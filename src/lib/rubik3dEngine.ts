@@ -187,6 +187,7 @@ export class MatteRubik3DController {
       category: CfopCategoryKey;
       fullColor: boolean;
       startSolved?: boolean;
+      setupMoves?: string;
       tempoScale?: number;
       callbacks?: MatteCubeCallbacks;
     }
@@ -237,9 +238,10 @@ export class MatteRubik3DController {
     this.buildCubies(options.category, options.fullColor);
 
     // Precompute exact snapshots:
-    // For alg mode: start from inverse -> ends solved.
-    // For scramble mode (startSolved): start solved -> ends scrambled.
-    this.computeSnapshots(Boolean(options.startSolved));
+    // If setupMoves is provided: start solved -> apply setupMoves -> then animate algorithm moves.
+    // Else for alg mode: start from inverse -> ends solved.
+    // Else for scramble mode (startSolved): start solved -> ends scrambled.
+    this.computeSnapshots(Boolean(options.startSolved), options.setupMoves);
     this.applyPosition(0);
     this.updateCamera(true);
     this.emitState();
@@ -382,7 +384,7 @@ export class MatteRubik3DController {
     }
   }
 
-  private computeSnapshots(startSolved = false) {
+  private computeSnapshots(startSolved = false, setupMoves?: string) {
     // Base solved snapshot (matches buildCubies iteration order)
     let state: CubieTransform[] = [];
     for (let x = -1; x <= 1; x++) {
@@ -393,7 +395,12 @@ export class MatteRubik3DController {
       }
     }
 
-    if (!startSolved) {
+    if (setupMoves !== undefined) {
+      const setupParsed = parseAlgorithm(setupMoves);
+      for (const m of setupParsed) {
+        state = applyMoveToSnapshot(state, m);
+      }
+    } else if (!startSolved) {
       // Apply inverse moves to get starting unsolved case
       for (let i = this.moves.length - 1; i >= 0; i--) {
         const m = this.moves[i];
@@ -555,6 +562,13 @@ export class MatteRubik3DController {
     this.playing = false;
     const prev = Math.max(0, Math.ceil(this.position - 0.001) - 1);
     this.targetStep = prev;
+    this.emitState();
+  }
+
+  jumpToStep(step: number) {
+    this.playing = false;
+    this.targetStep = null;
+    this.applyPosition(Math.max(0, Math.min(this.moves.length, step)));
     this.emitState();
   }
 
