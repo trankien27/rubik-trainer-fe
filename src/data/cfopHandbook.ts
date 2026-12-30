@@ -1,7 +1,9 @@
 // Auto-generated from CubingCompass (Complete Fridrich / CFOP - Vietnamese)
 // Source: https://cubingcompass.com/vi/solve/3x3x3/complete-fridrich/{f2l,oll,pll}
 
-export type CfopCategoryKey = 'f2l' | 'oll' | 'pll';
+import { ZBLL_GROUPS } from './zbllData';
+
+export type CfopCategoryKey = 'f2l' | 'oll' | 'pll' | 'zbll';
 
 export interface CfopCase {
   id: string;
@@ -65,6 +67,17 @@ export const CFOP_CATEGORIES: CfopCategoryMeta[] = [
     accentText: 'text-white',
     badgeBg: 'bg-[#dbeafe]',
     sourceUrl: 'https://cubingcompass.com/vi/solve/3x3x3/complete-fridrich/pll',
+  },
+  {
+    key: 'zbll',
+    shortLabel: 'ZBLL',
+    title: 'ZBLL Tinh chọn (7 tập OCLL: T, U, L, H, Pi, S, AS)',
+    subtitle: 'Giải trọn tầng cuối trong 1 công thức duy nhất khi 4 cạnh tầng trên đã định hướng đúng.',
+    totalCases: 42,
+    accentBg: 'bg-[#a855f7]',
+    accentText: 'text-white',
+    badgeBg: 'bg-[#f3e8ff]',
+    sourceUrl: 'https://speedcubedb.com/a/3x3/ZBLL',
   },
 ];
 
@@ -1186,5 +1199,6 @@ export const CFOP_HANDBOOK: Record<CfopCategoryKey, CfopGroup[]> = {
         }
       ]
     }
-  ]
+  ],
+  "zbll": ZBLL_GROUPS
 };

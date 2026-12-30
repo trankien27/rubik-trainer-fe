@@ -349,7 +349,7 @@ export const api = {
   getAlgPracticeState: () => request<AlgPracticeStateResponse>('/api/alg-practice/state'),
   createAlgPracticeSolve: (body: {
     caseId: string;
-    category: 'f2l' | 'oll' | 'pll';
+    category: 'f2l' | 'oll' | 'pll' | 'zbll';
     rawMs: number;
     penalty: SolvePenalty;
   }) => request<AlgPracticeSolveDto>('/api/alg-practice/solves', { method: 'POST', body: JSON.stringify(body) }),
@@ -359,12 +359,12 @@ export const api = {
     request<void>(`/api/alg-practice/solves/${id}`, { method: 'DELETE' }),
   clearAlgPracticeCaseSolves: (caseId: string) =>
     request<void>(`/api/alg-practice/cases/${encodeURIComponent(caseId)}/solves`, { method: 'DELETE' }),
-  setAlgLearned: (caseId: string, body: { category: 'f2l' | 'oll' | 'pll'; learned: boolean }) =>
+  setAlgLearned: (caseId: string, body: { category: 'f2l' | 'oll' | 'pll' | 'zbll'; learned: boolean }) =>
     request<void>(`/api/alg-practice/learned/${encodeURIComponent(caseId)}`, {
       method: 'PUT',
       body: JSON.stringify(body),
     }),
-  resetAlgCategoryLearned: (category: 'f2l' | 'oll' | 'pll') =>
+  resetAlgCategoryLearned: (category: 'f2l' | 'oll' | 'pll' | 'zbll') =>
     request<void>(`/api/alg-practice/learned/category/${category}`, { method: 'DELETE' }),
 
   // Global UI Theme Settings (Cached 5 min)

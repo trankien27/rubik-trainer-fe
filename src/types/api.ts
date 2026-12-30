@@ -276,7 +276,7 @@ export interface AdminUserAchievementsDto {
 export interface AlgPracticeSolveDto {
   id: string;
   caseId: string;
-  category: 'f2l' | 'oll' | 'pll';
+  category: 'f2l' | 'oll' | 'pll' | 'zbll';
   rawMs: number;
   penalty: SolvePenalty;
   effectiveMs: number | null;

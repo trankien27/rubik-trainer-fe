@@ -140,6 +140,7 @@ export function HandbookView({
     f2l: null,
     oll: null,
     pll: null,
+    zbll: null,
   });
 
   // Sync with backend when logged in; fallback to localStorage when guest
@@ -189,7 +190,7 @@ export function HandbookView({
   const groups = CFOP_HANDBOOK[activeCat];
 
   const learnedCounts = useMemo(() => {
-    const counts: Record<CfopCategoryKey, number> = { f2l: 0, oll: 0, pll: 0 };
+    const counts: Record<CfopCategoryKey, number> = { f2l: 0, oll: 0, pll: 0, zbll: 0 };
     for (const cat of CFOP_CATEGORIES) {
       let c = 0;
       for (const g of CFOP_HANDBOOK[cat.key]) {
@@ -206,7 +207,8 @@ export function HandbookView({
     () => CFOP_CATEGORIES.reduce((sum, c) => sum + c.totalCases, 0),
     []
   );
-  const totalLearnedAll = learnedCounts.f2l + learnedCounts.oll + learnedCounts.pll;
+  const totalLearnedAll =
+    learnedCounts.f2l + learnedCounts.oll + learnedCounts.pll + learnedCounts.zbll;
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -707,14 +709,25 @@ export function HandbookView({
                           className="group flex flex-col items-center gap-1.5 py-1 rounded-lg hover:bg-zinc-50 transition-colors cursor-pointer"
                           title={`Mở mô hình 3D cho ${item.label}`}
                         >
-                          <img
-                            src={item.image}
-                            alt={`${activeMeta.shortLabel} ${item.label}`}
-                            loading="lazy"
-                            width={88}
-                            height={88}
-                            className="w-20 h-20 md:w-24 md:h-24 object-contain select-none transition-transform duration-150 group-hover:scale-105"
-                          />
+                          {item.image ? (
+                            <img
+                              src={item.image}
+                              alt={`${activeMeta.shortLabel} ${item.label}`}
+                              loading="lazy"
+                              width={88}
+                              height={88}
+                              className="w-20 h-20 md:w-24 md:h-24 object-contain select-none transition-transform duration-150 group-hover:scale-105"
+                            />
+                          ) : (
+                            <div className="w-20 h-20 md:w-24 md:h-24 rounded-xl bg-gradient-to-br from-purple-100 to-indigo-100 border-2 border-zinc-900 flex flex-col items-center justify-center p-1.5 text-center select-none">
+                              <span className="text-[10px] font-black uppercase text-purple-700 tracking-wider">
+                                {activeMeta.shortLabel}
+                              </span>
+                              <span className="font-mono text-lg md:text-xl font-black text-zinc-900 leading-tight mt-0.5">
+                                {item.code}
+                              </span>
+                            </div>
+                          )}
                           <div className="w-full px-1.5 py-1 rounded-md bg-zinc-50 border border-zinc-900 font-mono text-[10px] md:text-[11px] font-bold text-zinc-900 leading-tight line-clamp-2 text-center">
                             {item.algorithm}
                           </div>
@@ -872,11 +885,25 @@ export function HandbookView({
                   </div>
                 ) : (
                   <div className="flex justify-center items-center py-6 bg-[#fffdf5] rounded-xl border-2 border-zinc-900 h-[244px]">
-                    <img
-                      src={popupEntry.item.image}
-                      alt={`${activeMeta.shortLabel} ${popupEntry.item.label}`}
-                      className="w-48 h-48 object-contain select-none"
-                    />
+                    {popupEntry.item.image ? (
+                      <img
+                        src={popupEntry.item.image}
+                        alt={`${activeMeta.shortLabel} ${popupEntry.item.label}`}
+                        className="w-48 h-48 object-contain select-none"
+                      />
+                    ) : (
+                      <div className="w-44 h-44 rounded-2xl bg-gradient-to-br from-purple-100 to-indigo-100 border-2 border-zinc-900 flex flex-col items-center justify-center p-4 text-center">
+                        <span className="text-xs font-black uppercase text-purple-700">
+                          {activeMeta.shortLabel}
+                        </span>
+                        <span className="font-mono text-3xl font-black text-zinc-900 mt-1">
+                          {popupEntry.item.code}
+                        </span>
+                        <span className="text-[11px] font-bold text-zinc-600 mt-1">
+                          Chuyển sang 3D để xem mô phỏng trực tiếp
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
 

@@ -84,6 +84,9 @@ export function parseRoute(pathname: string, search = ''): AppRoute {
   if (cleanPath === '/cfop/pll') {
     return { screen: 'handbook', category: 'pll', subview: 'browse' };
   }
+  if (cleanPath === '/cfop/zbll') {
+    return { screen: 'handbook', category: 'zbll', subview: 'browse' };
+  }
   if (cleanPath === '/cfop/combo') {
     return { screen: 'handbook', category: 'oll', subview: 'combo' };
   }
