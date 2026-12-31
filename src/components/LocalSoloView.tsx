@@ -369,25 +369,40 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
   if (!matchActive) {
     return (
       <div className="space-y-4">
-        <div className="neo-card p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-black flex items-center gap-2">
-                <Swords className="w-5 h-5 text-[#ef4444]" /> Solo 1v1 Cùng 1 Máy (2 Người)
-              </h2>
-              <p className="text-xs font-bold text-zinc-600 mt-0.5">
-                Đấu trực tiếp trên cùng 1 bàn phím hoặc màn hình cảm ứng — 0ms độ trễ, không cần tài khoản thứ 2.
-              </p>
+        <div className="neo-card p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center"
+                style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
+              >
+                <Swords className="w-5 h-5" style={{ color: 'var(--rt-text)' }} />
+              </div>
+              <div>
+                <h2 className="text-base font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                  Solo 1v1 Cùng 1 Máy (2 Người)
+                </h2>
+                <p className="text-xs" style={{ color: 'var(--rt-text-muted)' }}>
+                  Đấu trực tiếp trên cùng 1 bàn phím hoặc màn hình cảm ứng · 0ms độ trễ · Không cần tài khoản thứ 2
+                </p>
+              </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-[#fef08a] border-2 border-zinc-900 text-xs font-black">
-              OFFLINE • 0ms
+            <span
+              className="px-2.5 py-1 rounded-lg text-[11px] font-bold"
+              style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)', color: 'var(--rt-text-muted)' }}
+            >
+              Offline · 0ms
             </span>
           </div>
 
           {/* Player Names */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="p-3 rounded-xl bg-[#dcfce7] border-2 border-zinc-900 space-y-1.5">
-              <label className="block text-xs font-black uppercase text-zinc-800">
+            <div
+              className="p-3.5 rounded-xl space-y-1.5"
+              style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
+            >
+              <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
+                <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
                 Người chơi 1 (Bên trái)
               </label>
               <input
@@ -395,11 +410,16 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                 onChange={(e) => setP1Name(e.target.value)}
                 placeholder="Tên người chơi 1"
                 maxLength={24}
-                className="neo-input w-full text-sm bg-white"
+                className="neo-input w-full text-sm"
+                style={{ background: 'var(--rt-surface)' }}
               />
             </div>
-            <div className="p-3 rounded-xl bg-[#fee2e2] border-2 border-zinc-900 space-y-1.5">
-              <label className="block text-xs font-black uppercase text-zinc-800">
+            <div
+              className="p-3.5 rounded-xl space-y-1.5"
+              style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
+            >
+              <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
+                <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
                 Người chơi 2 (Bên phải)
               </label>
               <input
@@ -407,92 +427,150 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                 onChange={(e) => setP2Name(e.target.value)}
                 placeholder="Tên người chơi 2"
                 maxLength={24}
-                className="neo-input w-full text-sm bg-white"
+                className="neo-input w-full text-sm"
+                style={{ background: 'var(--rt-surface)' }}
               />
             </div>
           </div>
 
           {/* Format & Play Mode */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-extrabold">Thể thức thi đấu</label>
+            <div className="space-y-2">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
+                CHỌN THỂ THỨC THI ĐẤU
+              </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
-                    { id: 'BO5', label: 'BO5 (Chạm 3)' },
-                    { id: 'FIRST_TO_5', label: 'First to 5' },
-                    { id: 'AO5', label: 'Ao5 (WCA 5 ván)' },
-                    { id: 'FREE', label: 'Tự do' },
+                    { id: 'FIRST_TO_5', label: 'First to 5', sub: 'Chạm 5 điểm' },
+                    { id: 'BO5', label: 'BO5', sub: 'Chạm 3 điểm' },
+                    { id: 'AO5', label: 'Ao5 WCA', sub: 'TB 5 ván' },
+                    { id: 'FREE', label: 'Tự do', sub: 'Không giới hạn' },
                   ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setFormat(opt.id)}
-                    className={`neo-btn py-2 text-xs ${
-                      format === opt.id ? 'bg-[#facc15] text-zinc-900' : 'bg-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ).map((opt) => {
+                  const active = format === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setFormat(opt.id)}
+                      className="px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer"
+                      style={
+                        active
+                          ? {
+                              background: 'var(--rt-surface)',
+                              border: '1.5px solid var(--rt-accent)',
+                              boxShadow: 'var(--rt-shadow-sm)',
+                            }
+                          : {
+                              background: 'var(--rt-surface-soft)',
+                              border: 'var(--rt-border-subtle)',
+                            }
+                      }
+                    >
+                      <div className="text-xs font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                        {opt.label}
+                      </div>
+                      <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
+                        {opt.sub}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
               {format === 'AO5' && (
-                <p className="text-[11px] font-bold text-zinc-600 pt-0.5">
+                <p className="text-[11px] font-medium pt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
                   Chuẩn WCA: Đấu đủ 5 ván, bỏ 1 nhanh nhất &amp; 1 chậm nhất, lấy trung bình 3 ván giữa (hòa Ao5 xét Best Single).
                 </p>
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-extrabold">Kiểu đấu</label>
+            <div className="space-y-2">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
+                KIỂU ĐẤU
+              </label>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPlayMode('SIMULTANEOUS')}
-                  className={`neo-btn py-2 px-2 text-xs ${
-                    playMode === 'SIMULTANEOUS' ? 'bg-[#3b82f6] text-white' : 'bg-white'
-                  }`}
-                >
-                  ⚡ Đồng thời (2 Rubik)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPlayMode('TURN_BASED')}
-                  className={`neo-btn py-2 px-2 text-xs ${
-                    playMode === 'TURN_BASED' ? 'bg-[#3b82f6] text-white' : 'bg-white'
-                  }`}
-                >
-                  🔄 Luân phiên (1 Rubik)
-                </button>
+                {(
+                  [
+                    { id: 'SIMULTANEOUS', label: 'Đồng thời', sub: '2 Rubik · 2 phím' },
+                    { id: 'TURN_BASED', label: 'Luân phiên', sub: '1 Rubik · Phím Space' },
+                  ] as const
+                ).map((opt) => {
+                  const active = playMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPlayMode(opt.id)}
+                      className="px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer"
+                      style={
+                        active
+                          ? {
+                              background: 'var(--rt-surface)',
+                              border: '1.5px solid var(--rt-accent)',
+                              boxShadow: 'var(--rt-shadow-sm)',
+                            }
+                          : {
+                              background: 'var(--rt-surface-soft)',
+                              border: 'var(--rt-border-subtle)',
+                            }
+                      }
+                    >
+                      <div className="text-xs font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                        {opt.label}
+                      </div>
+                      <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
+                        {opt.sub}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
           {/* Key Preset (only when simultaneous) */}
           {playMode === 'SIMULTANEOUS' ? (
-            <div className="space-y-1.5">
-              <label className="text-xs font-extrabold flex items-center gap-1.5">
-                <Keyboard className="w-3.5 h-3.5" /> Cặp phím bấm (2 đầu bàn phím)
+            <div className="space-y-2">
+              <label className="text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--rt-text-muted)' }}>
+                <Keyboard className="w-3.5 h-3.5" /> CẶP PHÍM BẤM (2 ĐẦU BÀN PHÍM)
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {KEY_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setKeyPresetId(preset.id)}
-                    className={`neo-btn py-2 px-3 text-xs ${
-                      keyPresetId === preset.id ? 'bg-[#22c55e] text-zinc-900' : 'bg-white'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+                {KEY_PRESETS.map((preset) => {
+                  const active = keyPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setKeyPresetId(preset.id)}
+                      className="py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                      style={
+                        active
+                          ? {
+                              background: 'var(--rt-surface)',
+                              color: 'var(--rt-text)',
+                              border: '1.5px solid var(--rt-accent)',
+                              boxShadow: 'var(--rt-shadow-sm)',
+                            }
+                          : {
+                              background: 'var(--rt-surface-soft)',
+                              color: 'var(--rt-text-muted)',
+                              border: 'var(--rt-border-subtle)',
+                            }
+                      }
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : (
-            <div className="p-3 rounded-xl bg-[#fef9c3] border-2 border-zinc-900 text-xs font-bold text-zinc-700">
-              Chế độ luân phiên: Cả 2 cùng dùng phím <strong className="font-mono">Space</strong> (hoặc chạm màn hình). Người chơi 1 giải trước, sau đó tráo lại cùng Scramble để Người chơi 2 giải.
+            <div
+              className="p-3 rounded-xl text-xs font-medium"
+              style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)', color: 'var(--rt-text-muted)' }}
+            >
+              Chế độ luân phiên: Cả 2 cùng dùng phím <strong className="font-mono" style={{ color: 'var(--rt-text)' }}>Space</strong> (hoặc chạm màn hình). Người chơi 1 giải trước, sau đó tráo lại cùng Scramble để Người chơi 2 giải.
             </div>
           )}
 
@@ -501,35 +579,47 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
             <button
               type="button"
               onClick={() => setInspectionEnabled((v) => !v)}
-              className={`neo-btn px-3 py-1.5 text-xs flex items-center gap-1.5 ${
-                inspectionEnabled ? 'bg-[#22c55e]' : 'bg-white'
-              }`}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={
+                inspectionEnabled
+                  ? { background: 'var(--rt-surface)', color: 'var(--rt-text)', border: '1.5px solid var(--rt-accent)' }
+                  : { background: 'var(--rt-surface-soft)', color: 'var(--rt-text-muted)', border: 'var(--rt-border-subtle)' }
+              }
             >
-              <TimerIcon className="w-3.5 h-3.5" /> Inspection 15s: {inspectionEnabled ? 'BẬT' : 'TẮT'}
+              <TimerIcon className="w-3.5 h-3.5" /> Inspection 15s: {inspectionEnabled ? 'Bật' : 'Tắt'}
             </button>
             <button
               type="button"
               onClick={() => setHideFirstResult((v) => !v)}
-              className={`neo-btn px-3 py-1.5 text-xs flex items-center gap-1.5 ${
-                hideFirstResult ? 'bg-[#facc15]' : 'bg-white'
-              }`}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={
+                hideFirstResult
+                  ? { background: 'var(--rt-surface)', color: 'var(--rt-text)', border: '1.5px solid var(--rt-accent)' }
+                  : { background: 'var(--rt-surface-soft)', color: 'var(--rt-text-muted)', border: 'var(--rt-border-subtle)' }
+              }
             >
               {hideFirstResult ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              Ẩn giờ người xong trước: {hideFirstResult ? 'BẬT' : 'TẮT'}
+              Ẩn giờ người xong trước: {hideFirstResult ? 'Bật' : 'Tắt'}
             </button>
             <button
               type="button"
               onClick={() => setSoundEnabled((v) => !v)}
-              className="neo-btn bg-white px-3 py-1.5 text-xs flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={
+                soundEnabled
+                  ? { background: 'var(--rt-surface)', color: 'var(--rt-text)', border: '1.5px solid var(--rt-accent)' }
+                  : { background: 'var(--rt-surface-soft)', color: 'var(--rt-text-muted)', border: 'var(--rt-border-subtle)' }
+              }
             >
               {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              Âm báo: {soundEnabled ? 'BẬT' : 'TẮT'}
+              Âm báo: {soundEnabled ? 'Bật' : 'Tắt'}
             </button>
           </div>
 
           <button
             onClick={startMatch}
-            className="neo-btn w-full py-3.5 bg-[#ef4444] text-white text-sm flex items-center justify-center gap-2"
+            className="neo-btn w-full py-3.5 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+            style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
           >
             <Swords className="w-4 h-4" /> Bắt đầu trận đấu ngay!
           </button>
@@ -537,14 +627,14 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
 
         {/* Local Match History */}
         {history.length > 0 && (
-          <div className="neo-card p-4 space-y-3">
+          <div className="neo-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black flex items-center gap-1.5">
+              <h3 className="text-sm font-extrabold flex items-center gap-1.5" style={{ color: 'var(--rt-text)' }}>
                 <History className="w-4 h-4" /> Lịch sử Solo cùng máy ({history.length})
               </h3>
               <button
                 onClick={clearHistory}
-                className="neo-btn bg-white text-[#ef4444] px-2.5 py-1 text-xs flex items-center gap-1"
+                className="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-1 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Xóa lịch sử
               </button>
@@ -553,12 +643,13 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
               {history.map((m) => (
                 <div
                   key={m.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border-2 border-zinc-900 font-bold"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl font-semibold"
+                  style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
                 >
-                  <span className="font-mono text-zinc-500">
-                    {m.format} • {m.playMode === 'SIMULTANEOUS' ? 'Đồng thời' : 'Luân phiên'}
+                  <span className="font-mono" style={{ color: 'var(--rt-text-muted)' }}>
+                    {m.format} · {m.playMode === 'SIMULTANEOUS' ? 'Đồng thời' : 'Luân phiên'}
                   </span>
-                  <span>
+                  <span style={{ color: 'var(--rt-text)' }}>
                     {m.p1Name}{' '}
                     <strong className="font-mono text-sm mx-1">
                       {m.format === 'AO5'
@@ -567,7 +658,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                     </strong>{' '}
                     {m.p2Name}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-[#fef08a] border border-zinc-900 text-[11px]">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-extrabold">
                     {m.winner === 'p1' ? `${m.p1Name} thắng` : m.winner === 'p2' ? `${m.p2Name} thắng` : 'Hòa'}
                   </span>
                 </div>

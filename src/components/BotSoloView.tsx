@@ -394,28 +394,42 @@ export function BotSoloView({ user }: BotSoloViewProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
-              className="w-11 h-11 rounded-xl flex items-center justify-center"
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
               style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
             >
-              <Bot className="w-6 h-6" style={{ color: 'var(--rt-accent)' }} />
+              <Bot className="w-5 h-5" style={{ color: 'var(--rt-text)' }} />
             </div>
             <div>
-              <h2 className="text-lg font-extrabold" style={{ color: 'var(--rt-text)' }}>
+              <h2 className="text-base font-extrabold" style={{ color: 'var(--rt-text)' }}>
                 Solo Luyện Tập Với Bot
               </h2>
               <p className="text-xs" style={{ color: 'var(--rt-text-muted)' }}>
-                Mô phỏng nhịp độ & tâm lý người thật (khựng F2L, vào tay, áp lực match point, +2/DNF)
+                Mô phỏng nhịp độ &amp; tâm lý người thật · Khựng F2L · Áp lực match point · +2 / DNF
               </p>
             </div>
           </div>
+          {user && (
+            <label
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer select-none"
+              style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)', color: 'var(--rt-text-muted)' }}
+            >
+              <input
+                type="checkbox"
+                checked={recordToSolves}
+                onChange={(e) => setRecordToSolves(e.target.checked)}
+                className="rounded accent-zinc-900"
+              />
+              Lưu vào phiên &ldquo;{BOT_SESSION_NAME}&rdquo;
+            </label>
+          )}
         </div>
 
         {/* 3 Bot Cards */}
         <div className="space-y-2">
           <div className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
-            Chọn đối thủ Bot
+            CHỌN ĐỐI THỦ BOT
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {SOLO_BOT_PROFILES.map((bot) => {
               const active = selectedBotId === bot.id;
               return (
@@ -423,24 +437,35 @@ export function BotSoloView({ user }: BotSoloViewProps) {
                   key={bot.id}
                   type="button"
                   onClick={() => setSelectedBotId(bot.id)}
-                  className="text-left p-4 rounded-xl transition-all cursor-pointer space-y-2"
-                  style={{
-                    background: active ? 'var(--rt-surface)' : 'var(--rt-surface-soft)',
-                    border: active ? `2px solid ${bot.accentColor}` : 'var(--rt-border-subtle)',
-                  }}
+                  className="text-left p-3.5 rounded-xl transition-all cursor-pointer space-y-1.5"
+                  style={
+                    active
+                      ? {
+                          background: 'var(--rt-surface)',
+                          border: '1.5px solid var(--rt-accent)',
+                          boxShadow: 'var(--rt-shadow-sm)',
+                        }
+                      : {
+                          background: 'var(--rt-surface-soft)',
+                          border: 'var(--rt-border-subtle)',
+                        }
+                  }
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-sm" style={{ color: 'var(--rt-text)' }}>
                       {bot.name}
                     </span>
                     <span
-                      className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white"
-                      style={{ background: bot.accentColor }}
+                      className="px-2 py-0.5 rounded-md text-[11px] font-extrabold"
+                      style={{
+                        background: `${bot.accentColor}18`,
+                        color: bot.accentColor,
+                      }}
                     >
                       {bot.tierLabel}
                     </span>
                   </div>
-                  <div className="font-mono text-xs font-bold" style={{ color: 'var(--rt-text-muted)' }}>
+                  <div className="font-mono text-[11.5px] font-semibold" style={{ color: 'var(--rt-text-muted)' }}>
                     Mục tiêu ~{(bot.targetMs / 1000).toFixed(1)}s · Lệch ±{Math.round(bot.baseCv * 100)}%
                   </div>
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--rt-text-muted)' }}>
@@ -452,63 +477,59 @@ export function BotSoloView({ user }: BotSoloViewProps) {
           </div>
         </div>
 
-        {/* Format & Save Solve Option */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-          <div className="space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
-              Thể thức thi đấu
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'FIRST_TO_5', label: 'FT5', sub: 'Chạm 5 thắng' },
-                  { id: 'BO5', label: 'BO5', sub: 'Chạm 3 thắng' },
-                  { id: 'AO5', label: 'Ao5', sub: 'TB 5 ván WCA' },
-                ] as const
-              ).map((opt) => {
-                const active = format === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setFormat(opt.id)}
-                    className="p-2.5 rounded-xl text-left transition-all cursor-pointer"
-                    style={{
-                      background: active ? 'var(--rt-accent)' : 'var(--rt-surface-soft)',
-                      color: active ? 'var(--rt-accent-fg)' : 'var(--rt-text)',
-                      border: active ? '2px solid transparent' : 'var(--rt-border-subtle)',
-                    }}
-                  >
-                    <div className="text-xs font-extrabold">{opt.label}</div>
-                    <div className="text-[10px] opacity-80">{opt.sub}</div>
-                  </button>
-                );
-              })}
-            </div>
+        {/* Format Selection (matched 1:1 with Solo Online) */}
+        <div className="space-y-2">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
+            CHỌN THỂ THỨC THI ĐẤU
           </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
-            {user && (
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none" style={{ color: 'var(--rt-text-muted)' }}>
-                <input
-                  type="checkbox"
-                  checked={recordToSolves}
-                  onChange={(e) => setRecordToSolves(e.target.checked)}
-                  className="rounded"
-                />
-                Lưu lượt vào phiên &ldquo;{BOT_SESSION_NAME}&rdquo;
-              </label>
-            )}
-            <button
-              type="button"
-              onClick={handleStartMatch}
-              className="neo-btn px-5 py-3 text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
-              style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
-            >
-              <Swords className="w-4 h-4" /> Bắt đầu đấu với {botProfile.name} ({botProfile.tierLabel})
-            </button>
+          <div className="grid grid-cols-3 gap-2.5">
+            {(
+              [
+                { id: 'FIRST_TO_5', label: 'First to 5', sub: 'Chạm 5 điểm' },
+                { id: 'BO5', label: 'BO5', sub: 'Chạm 3 điểm' },
+                { id: 'AO5', label: 'Ao5 WCA', sub: 'Trung bình 5 ván' },
+              ] as const
+            ).map((opt) => {
+              const active = format === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFormat(opt.id)}
+                  className="px-3.5 py-3 rounded-xl text-left transition-all cursor-pointer"
+                  style={
+                    active
+                      ? {
+                          background: 'var(--rt-surface)',
+                          border: '1.5px solid var(--rt-accent)',
+                          boxShadow: 'var(--rt-shadow-sm)',
+                        }
+                      : {
+                          background: 'var(--rt-surface-soft)',
+                          border: 'var(--rt-border-subtle)',
+                        }
+                  }
+                >
+                  <div className="text-xs font-extrabold" style={{ color: 'var(--rt-text)' }}>
+                    {opt.label}
+                  </div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
+                    {opt.sub}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleStartMatch}
+          className="neo-btn w-full py-3.5 text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+          style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
+        >
+          <Swords className="w-4 h-4" /> Bắt đầu đấu với {botProfile.name} ({botProfile.tierLabel})
+        </button>
       </div>
     );
   }

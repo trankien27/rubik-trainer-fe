@@ -755,34 +755,41 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   }
 
   const modeSwitcher = (
-    <div className="neo-card p-2 flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={() => setSoloMode('online')}
-        className={`neo-btn flex-1 py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
-          soloMode === 'online' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
-        }`}
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div
+        className="p-1 rounded-xl inline-flex flex-wrap items-center gap-1"
+        style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
       >
-        <Globe className="w-4 h-4" /> Solo Online (Mã phòng)
-      </button>
-      <button
-        type="button"
-        onClick={() => setSoloMode('bot')}
-        className={`neo-btn flex-1 py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
-          soloMode === 'bot' ? 'bg-[#111827] text-white' : 'bg-white text-zinc-900'
-        }`}
-      >
-        <Bot className="w-4 h-4" /> Đấu với Bot (Sub-25/20/15)
-      </button>
-      <button
-        type="button"
-        onClick={() => setSoloMode('local')}
-        className={`neo-btn flex-1 py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
-          soloMode === 'local' ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-900'
-        }`}
-      >
-        <Monitor className="w-4 h-4" /> Cùng 1 máy (2 người)
-      </button>
+        {(
+          [
+            { id: 'online', label: 'Solo Online', icon: Globe },
+            { id: 'bot', label: 'Đấu với Bot', icon: Bot },
+            { id: 'local', label: 'Cùng 1 máy (2 người)', icon: Monitor },
+          ] as const
+        ).map((tab) => {
+          const active = soloMode === tab.id;
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSoloMode(tab.id)}
+              className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={
+                active
+                  ? {
+                      background: 'var(--rt-surface)',
+                      color: 'var(--rt-text)',
+                      boxShadow: 'var(--rt-shadow-sm)',
+                    }
+                  : { color: 'var(--rt-text-muted)' }
+              }
+            >
+              <Icon className="w-3.5 h-3.5" /> {tab.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 
@@ -894,43 +901,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   return (
     <div className="space-y-4">
       {/* Top Mode Switcher (only outside room) */}
-      {!room && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div
-            className="p-1 rounded-xl inline-flex items-center gap-1"
-            style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
-          >
-            <button
-              type="button"
-              onClick={() => setSoloMode('online')}
-              className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-              style={{
-                background: 'var(--rt-surface)',
-                color: 'var(--rt-text)',
-                boxShadow: 'var(--rt-shadow-sm)',
-              }}
-            >
-              <Globe className="w-3.5 h-3.5" /> Solo Online
-            </button>
-            <button
-              type="button"
-              onClick={() => setSoloMode('bot')}
-              className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-              style={{ color: 'var(--rt-text-muted)' }}
-            >
-              <Bot className="w-3.5 h-3.5" /> Đấu với Bot
-            </button>
-            <button
-              type="button"
-              onClick={() => setSoloMode('local')}
-              className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-              style={{ color: 'var(--rt-text-muted)' }}
-            >
-              <Monitor className="w-3.5 h-3.5" /> Cùng 1 máy (2 người)
-            </button>
-          </div>
-        </div>
-      )}
+      {!room && modeSwitcher}
 
       {/* Alerts & Status Banners */}
       {connectionState !== 'connected' && (
