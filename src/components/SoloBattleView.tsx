@@ -103,6 +103,12 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     rawMs: number;
     penalty: SolvePenalty;
   } | null>(null);
+  const [draftSolve, setDraftSolve] = useState<{
+    roundNumber: number;
+    rawMs: number;
+    penalty: SolvePenalty;
+  } | null>(null);
+  const [submittingDraft, setSubmittingDraft] = useState(false);
 
   // In-match chat state
   const [chatMessages, setChatMessages] = useState<SoloChatMessage[]>([]);
@@ -358,7 +364,8 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     !!room &&
     room.status === 'IN_PROGRESS' &&
     !!meInRoom &&
-    !meInRoom.submittedCurrentRound;
+    !meInRoom.submittedCurrentRound &&
+    draftSolve === null;
 
   const soloMedia = useSoloMedia({
     connection,
@@ -555,22 +562,76 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     }
   }, []);
 
-  const handleSoloFinish = useCallback(async (rawMs: number, penalty: SolvePenalty) => {
+  const submitOnlineSolve = useCallback(async (rawMs: number, penalty: SolvePenalty) => {
     const activeRoom = roomRef.current;
     if (!activeRoom) return;
-    if (!connRef.current || !connected) {
-      setPendingSolve({ roomCode: activeRoom.roomCode, rawMs, penalty });
-      showNotice('Mạng đang chập chờn — đã lưu tạm kết quả và sẽ tự gửi khi nối lại!');
-      return;
-    }
+    setSubmittingDraft(true);
     try {
+      if (!connRef.current || !connected) {
+        setPendingSolve({ roomCode: activeRoom.roomCode, rawMs, penalty });
+        setDraftSolve(null);
+        showNotice('Mạng đang chập chờn — đã lưu tạm kết quả và sẽ tự gửi khi nối lại!');
+        return;
+      }
       await connRef.current.invoke('SubmitSolve', activeRoom.roomCode, rawMs, penalty);
       setPendingSolve(null);
+      setDraftSolve(null);
     } catch (err) {
       setPendingSolve({ roomCode: activeRoom.roomCode, rawMs, penalty });
+      setDraftSolve(null);
       setError(extractHubError(err, 'Mất kết nối khi gửi kết quả — đã lưu tạm để tự gửi lại.'));
+    } finally {
+      setSubmittingDraft(false);
     }
   }, [connected, showNotice]);
+
+  const handleSoloFinish = useCallback((rawMs: number, penalty: SolvePenalty) => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || activeRoom.status !== 'IN_PROGRESS') return;
+    setDraftSolve({ roundNumber: activeRoom.currentRound, rawMs, penalty });
+  }, []);
+
+  // Clear draft solve when round advances, match ends, or already submitted
+  useEffect(() => {
+    if (!room || room.status !== 'IN_PROGRESS' || meInRoom?.submittedCurrentRound) {
+      setDraftSolve(null);
+      return;
+    }
+    setDraftSolve((cur) => (cur && cur.roundNumber !== room.currentRound ? null : cur));
+  }, [room?.roomCode, room?.currentRound, room?.status, meInRoom?.submittedCurrentRound]);
+
+  // Keyboard shortcuts while reviewing draft solve penalty (2 = +2, D = DNF, O = OK, Enter = Submit)
+  useEffect(() => {
+    if (!draftSolve) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (e.key === 'Enter' && !submittingDraft) {
+        e.preventDefault();
+        void submitOnlineSolve(draftSolve.rawMs, draftSolve.penalty);
+      } else if (e.key === '2' && draftSolve.rawMs > 0) {
+        e.preventDefault();
+        setDraftSolve((cur) =>
+          cur ? { ...cur, penalty: cur.penalty === 'PLUS2' ? 'OK' : 'PLUS2' } : null
+        );
+      } else if ((e.key === 'd' || e.key === 'D') && draftSolve.rawMs > 0) {
+        e.preventDefault();
+        setDraftSolve((cur) =>
+          cur ? { ...cur, penalty: cur.penalty === 'DNF' ? 'OK' : 'DNF' } : null
+        );
+      } else if ((e.key === 'o' || e.key === 'O') && draftSolve.rawMs > 0) {
+        e.preventDefault();
+        setDraftSolve((cur) => (cur ? { ...cur, penalty: 'OK' } : null));
+      } else if (e.key === 'Escape' && draftSolve.rawMs === 0) {
+        e.preventDefault();
+        setDraftSolve(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [draftSolve, submittingDraft, submitOnlineSolve]);
 
   const {
     phase,
@@ -2102,32 +2163,160 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
                   {/* Huge Clean Timer Area */}
                   <div
-                    onPointerDown={handlePressDown}
-                    onPointerUp={handlePressUp}
-                    className="w-full py-6 md:py-10 text-center select-none touch-none cursor-pointer flex-1 flex flex-col items-center justify-center"
+                    onPointerDown={draftSolve ? undefined : handlePressDown}
+                    onPointerUp={draftSolve ? undefined : handlePressUp}
+                    className={`w-full py-6 md:py-10 text-center select-none touch-none flex-1 flex flex-col items-center justify-center ${
+                      draftSolve ? '' : 'cursor-pointer'
+                    }`}
                   >
                     <div
                       className={`text-7xl md:text-8xl font-mono font-extrabold tracking-tight tab-nums transition-colors ${
-                        phase === 'HOLDING'
-                          ? 'text-rose-500'
-                          : phase === 'READY'
-                            ? 'text-emerald-500'
-                            : phase === 'INSPECTING'
-                              ? 'text-amber-500'
+                        draftSolve
+                          ? draftSolve.penalty === 'DNF'
+                            ? 'text-rose-600'
+                            : draftSolve.penalty === 'PLUS2'
+                              ? 'text-amber-600'
                               : 'text-slate-900'
+                          : phase === 'HOLDING'
+                            ? 'text-rose-500'
+                            : phase === 'READY'
+                              ? 'text-emerald-500'
+                              : phase === 'INSPECTING'
+                                ? 'text-amber-500'
+                                : 'text-slate-900'
                       }`}
                     >
                       {meInRoom?.submittedCurrentRound
                         ? 'DONE'
-                        : phase === 'INSPECTING'
-                          ? `${Math.max(0, inspectionLeft)}`
-                          : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
+                        : draftSolve
+                          ? formatSolveDisplay(
+                              draftSolve.penalty === 'DNF'
+                                ? null
+                                : draftSolve.penalty === 'PLUS2'
+                                  ? draftSolve.rawMs + 2000
+                                  : draftSolve.rawMs,
+                              draftSolve.penalty
+                            )
+                          : phase === 'INSPECTING'
+                            ? `${Math.max(0, inspectionLeft)}`
+                            : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
                     </div>
-                    <p className="text-xs font-medium text-slate-500 mt-3">
-                      {meInRoom?.submittedCurrentRound
-                        ? 'Đã gửi kết quả · Đang chờ đối thủ hoàn thành...'
-                        : 'Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ'}
-                    </p>
+
+                    {draftSolve && !meInRoom?.submittedCurrentRound ? (
+                      <div
+                        className="mt-4 flex flex-col items-center gap-2.5"
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {draftSolve.rawMs > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setDraftSolve((cur) => (cur ? { ...cur, penalty: 'OK' } : null))}
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
+                                  draftSolve.penalty === 'OK'
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                }`}
+                              >
+                                OK
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftSolve((cur) =>
+                                    cur ? { ...cur, penalty: cur.penalty === 'PLUS2' ? 'OK' : 'PLUS2' } : null
+                                  )
+                                }
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
+                                  draftSolve.penalty === 'PLUS2'
+                                    ? 'bg-amber-500 text-white border-amber-500'
+                                    : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'
+                                }`}
+                              >
+                                +2
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftSolve((cur) =>
+                                cur
+                                  ? {
+                                      ...cur,
+                                      penalty: cur.rawMs === 0 ? 'DNF' : cur.penalty === 'DNF' ? 'OK' : 'DNF',
+                                    }
+                                  : null
+                              )
+                            }
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
+                              draftSolve.penalty === 'DNF'
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-white text-rose-600 border-rose-300 hover:bg-rose-50'
+                            }`}
+                          >
+                            DNF
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={submittingDraft}
+                            onClick={() => void submitOnlineSolve(draftSolve.rawMs, draftSolve.penalty)}
+                            className="neo-btn px-4 py-1.5 text-xs font-extrabold cursor-pointer"
+                            style={{
+                              background: 'var(--rt-accent)',
+                              color: 'var(--rt-accent-fg)',
+                              borderColor: 'transparent',
+                            }}
+                          >
+                            {submittingDraft ? 'Đang gửi...' : 'Gửi kết quả (Enter)'}
+                          </button>
+
+                          {draftSolve.rawMs === 0 && (
+                            <button
+                              type="button"
+                              disabled={submittingDraft}
+                              onClick={() => setDraftSolve(null)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-50 cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-medium text-slate-500">
+                          {draftSolve.rawMs === 0
+                            ? 'Xác nhận bỏ lượt (DNF) cho ván này hoặc bấm Hủy để tiếp tục giải.'
+                            : 'Kiểm tra +2 / DNF (phím 2 / D) rồi bấm Gửi kết quả (Enter)'}
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs font-medium text-slate-500 mt-3">
+                          {meInRoom?.submittedCurrentRound
+                            ? 'Đã gửi kết quả · Đang chờ đối thủ hoàn thành...'
+                            : 'Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ'}
+                        </p>
+                        {canTimerRun && phase === 'IDLE' && (
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onPointerUp={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDraftSolve({
+                                roundNumber: room.currentRound,
+                                rawMs: 0,
+                                penalty: 'DNF',
+                              });
+                            }}
+                            className="mt-3 px-3 py-1 rounded-lg text-[11px] font-extrabold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                          >
+                            Bỏ lượt (DNF)
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
 
                   {/* Compact Ao5 Strip when format === AO5 */}
