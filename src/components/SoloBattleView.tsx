@@ -7,6 +7,7 @@ import {
   Trophy,
   History,
   Globe,
+  Bot,
   Monitor,
   Mic,
   MicOff,
@@ -33,6 +34,7 @@ import { useWcaTimer, type TimerPhase } from '../hooks/useWcaTimer';
 import { useSoloMedia } from '../hooks/useSoloMedia';
 import { CubeNet2D } from './CubeNet2D';
 import { LocalSoloView } from './LocalSoloView';
+import { BotSoloView } from './BotSoloView';
 import { SoloBroadcastCamCard } from './SoloBroadcastCamCard';
 import { SoloChatPanel, SOLO_STICKER_PACK } from './SoloChatPanel';
 import { SoloFriendsPanel } from './SoloFriendsPanel';
@@ -83,7 +85,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     consumeAutoJoinCode,
   } = useRealtime();
 
-  const [soloMode, setSoloMode] = useState<'online' | 'local'>(() => (user || initialWatchCode ? 'online' : 'local'));
+  const [soloMode, setSoloMode] = useState<'online' | 'bot' | 'local'>(() => (user || initialWatchCode ? 'online' : 'bot'));
   const [room, setRoom] = useState<SoloRoomSnapshot | null>(null);
   const [isSpectator, setIsSpectator] = useState(false);
   const [format, setFormat] = useState<'FIRST_TO_5' | 'BO5' | 'AO5'>('FIRST_TO_5');
@@ -753,7 +755,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   }
 
   const modeSwitcher = (
-    <div className="neo-card p-2 flex items-center gap-2">
+    <div className="neo-card p-2 flex flex-wrap items-center gap-2">
       <button
         type="button"
         onClick={() => setSoloMode('online')}
@@ -765,15 +767,33 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       </button>
       <button
         type="button"
+        onClick={() => setSoloMode('bot')}
+        className={`neo-btn flex-1 py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
+          soloMode === 'bot' ? 'bg-[#111827] text-white' : 'bg-white text-zinc-900'
+        }`}
+      >
+        <Bot className="w-4 h-4" /> Đấu với Bot (Sub-25/20/15)
+      </button>
+      <button
+        type="button"
         onClick={() => setSoloMode('local')}
         className={`neo-btn flex-1 py-2 px-3 text-xs flex items-center justify-center gap-1.5 ${
           soloMode === 'local' ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-900'
         }`}
       >
-        <Monitor className="w-4 h-4" /> Solo cùng 1 máy (2 người)
+        <Monitor className="w-4 h-4" /> Cùng 1 máy (2 người)
       </button>
     </div>
   );
+
+  if (soloMode === 'bot') {
+    return (
+      <div className="space-y-4">
+        {modeSwitcher}
+        <BotSoloView user={user} />
+      </div>
+    );
+  }
 
   if (soloMode === 'local') {
     return (
@@ -891,6 +911,14 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
               }}
             >
               <Globe className="w-3.5 h-3.5" /> Solo Online
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoloMode('bot')}
+              className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={{ color: 'var(--rt-text-muted)' }}
+            >
+              <Bot className="w-3.5 h-3.5" /> Đấu với Bot
             </button>
             <button
               type="button"
