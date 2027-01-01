@@ -550,7 +550,7 @@ export function HandbookView({
           <div className="flex items-center gap-2.5 md:w-64 shrink-0">
             <div className="flex-1 h-2 rounded-full bg-zinc-200 overflow-hidden">
               <div
-                className="h-full transition-all duration-300 bg-zinc-900"
+                className="h-full transition-[width] duration-500 ease-out bg-zinc-900"
                 style={{ width: `${activePct}%` }}
               />
             </div>
@@ -695,7 +695,7 @@ export function HandbookView({
                             title={isLearned ? 'Bỏ đánh dấu đã thuộc' : 'Đánh dấu đã thuộc'}
                             className={`min-h-[34px] min-w-[34px] sm:min-h-0 sm:min-w-0 p-1.5 sm:p-1 flex items-center justify-center rounded-md border cursor-pointer transition-colors ${
                               isLearned
-                                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                ? 'rt-micro-pop bg-emerald-50 border-emerald-300 text-emerald-700'
                                 : 'bg-white border-zinc-200 text-zinc-400 hover:text-zinc-900 hover:bg-zinc-50'
                             }`}
                           >

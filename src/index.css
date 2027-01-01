@@ -197,7 +197,8 @@ html[data-theme="dark"] {
   }
 
   .neo-btn:active:not(:disabled) {
-    opacity: 0.85;
+    transform: scale(0.975);
+    opacity: 0.88;
   }
 
   .neo-btn:disabled {
@@ -397,4 +398,143 @@ html[data-theme="dark"] option {
 
 .rt-pb-celebrate {
   animation: rt-pb-pulse 1.1s ease-out 2;
+}
+
+/* ===== APPLE-PHYSICS MOTION SYSTEM (GPU-ONLY, 60FPS) ===== */
+@keyframes rt-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rt-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes rt-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rt-drawer-left-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes rt-scramble-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rt-ready-spring {
+  0% {
+    transform: scale(0.975);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes rt-micro-pop-kf {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes rt-spin-180 {
+  from {
+    transform: rotate(-90deg) scale(0.85);
+    opacity: 0.7;
+  }
+  to {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+.rt-page-enter {
+  animation: rt-page-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-modal-enter {
+  animation: rt-modal-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-backdrop-enter {
+  animation: rt-backdrop-in 160ms ease-out both;
+}
+
+.rt-drawer-left {
+  animation: rt-drawer-left-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-scramble-enter {
+  animation: rt-scramble-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-ready-pop {
+  animation: rt-ready-spring 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-slide-up {
+  animation: rt-page-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-micro-pop {
+  animation: rt-micro-pop-kf 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rt-spin-once {
+  animation: rt-spin-180 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rt-page-enter,
+  .rt-modal-enter,
+  .rt-backdrop-enter,
+  .rt-drawer-left,
+  .rt-scramble-enter,
+  .rt-ready-pop,
+  .rt-slide-up,
+  .rt-micro-pop,
+  .rt-spin-once,
+  .rt-pb-celebrate {
+    animation: none !important;
+    transition: none !important;
+  }
 }

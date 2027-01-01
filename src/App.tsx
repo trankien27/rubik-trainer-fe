@@ -17,13 +17,11 @@ import {
   FlaskConical,
   Menu,
   X,
-  Pin,
-  PinOff,
-  ChevronDown,
   Dumbbell,
   Layers,
   Moon,
   Sun,
+  Search,
 } from 'lucide-react';
 import {
   api,
@@ -96,7 +94,6 @@ import {
 
 const GUEST_SOLVES_KEY = 'rubik_trainer_guest_solves';
 const ROLE_MODE_KEY = 'rubik_trainer_role_mode';
-const SIDEBAR_PINNED_KEY = 'rubik_trainer_sidebar_pinned';
 const CACHED_USER_KEY = 'rubik_trainer_cached_user';
 
 function readCachedUser(): UserDto | null {
@@ -206,30 +203,24 @@ export default function App() {
   const isAdmin = user?.role === USER_ROLE.ADMIN && roleMode === 'admin';
   const [showAuth, setShowAuth] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [practiceMenuOpen, setPracticeMenuOpen] = useState(false);
-  const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_PINNED_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const [sidebarHovered, setSidebarHovered] = useState(false);
-  const sidebarExpanded = sidebarPinned || sidebarHovered;
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
   const [hasUnreadWhatsNew, setHasUnreadWhatsNew] = useState<boolean>(() => hasUnseenWhatsNew());
   const [activeTheme, setActiveTheme] = useState<UiThemeId>(() => getCachedUiTheme());
 
-  function toggleSidebarPinned() {
-    setSidebarPinned((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SIDEBAR_PINNED_KEY, next ? '1' : '0');
-      } catch {
-        // ignore storage errors
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdQuery('');
+        setCmdOpen((v) => !v);
+      } else if (e.key === 'Escape' && cmdOpen) {
+        setCmdOpen(false);
       }
-      return next;
-    });
-  }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [cmdOpen]);
 
   useEffect(() => {
     if (route.screen === 'whats-new') {
@@ -635,361 +626,358 @@ export default function App() {
     },
   ];
 
+  const isCfopSection =
+    route.screen === 'handbook' ||
+    route.screen === 'daily-oll-pll' ||
+    route.screen === 'cfop-splits' ||
+    route.screen === 'cfop-lab';
+  const isRankSection = route.screen === 'leaderboard';
+  const isProfileSection =
+    route.screen === 'solves' ||
+    route.screen === 'analytics' ||
+    route.screen === 'whats-new' ||
+    route.screen === 'admin';
+
+  const cfopSubTabs = [
+    { id: 'cfop', label: 'Cẩm nang CFOP', path: ROUTES.cfop, active: isCfopActive },
+    { id: 'zbll', label: 'ZBLL', path: ROUTES.cfopCategory('zbll'), active: isZbllActive },
+    { id: 'daily-oll-pll', label: 'OLL + PLL Daily', path: ROUTES.cfopDaily, active: route.screen === 'daily-oll-pll' },
+    { id: 'combo', label: 'Combo LL', path: ROUTES.cfopCombo, active: isComboActive },
+    { id: 'splits', label: 'Đo 4 pha', path: ROUTES.cfopSplits, active: route.screen === 'cfop-splits' },
+    { id: 'cfop-lab', label: 'CFOP Lab', path: ROUTES.cfopLab, active: route.screen === 'cfop-lab' },
+  ];
+
+  const rankSubTabs = [
+    { id: 'daily', label: 'Daily Ao5', path: ROUTES.daily, active: isDailyActive },
+    { id: 'leaderboard', label: 'Bảng xếp hạng', path: ROUTES.leaderboard, active: isLeaderboardActive },
+  ];
+
+  const profileSubTabs = [
+    { id: 'solves', label: 'Lịch sử lượt giải', path: ROUTES.solves, active: route.screen === 'solves' },
+    { id: 'analytics', label: 'Phân tích', path: ROUTES.analytics, active: route.screen === 'analytics' },
+    { id: 'whats-new', label: 'Tính năng mới', path: ROUTES.whatsNew, active: route.screen === 'whats-new', dot: hasUnreadWhatsNew },
+    ...(isAdmin ? [{ id: 'admin', label: 'Quản trị', path: ROUTES.admin, active: route.screen === 'admin' }] : []),
+  ];
+
+  const activeSubTabs = isCfopSection
+    ? cfopSubTabs
+    : isRankSection
+      ? rankSubTabs
+      : isProfileSection
+        ? profileSubTabs
+        : null;
+
+  const commandItems = [
+    { id: 'timer', label: 'WCA Timer', group: 'Chính', path: ROUTES.timer, icon: Timer },
+    { id: 'solo', label: 'Solo 1v1 (Online / Bot / 2 người)', group: 'Thi đấu', path: ROUTES.solo, icon: Swords },
+    { id: 'daily', label: 'Daily Ao5 hôm nay', group: 'Thi đấu', path: ROUTES.daily, icon: Calendar },
+    { id: 'leaderboard', label: 'Bảng xếp hạng 3x3x3', group: 'Thi đấu', path: ROUTES.leaderboard, icon: Trophy },
+    { id: 'cfop', label: 'Cẩm nang CFOP (F2L / OLL / PLL)', group: 'Luyện tập', path: ROUTES.cfop, icon: BookOpen },
+    { id: 'zbll', label: 'Công thức ZBLL (472 case)', group: 'Luyện tập', path: ROUTES.cfopCategory('zbll'), icon: Layers },
+    { id: 'daily-oll-pll', label: 'OLL + PLL Daily', group: 'Luyện tập', path: ROUTES.cfopDaily, icon: Sparkles },
+    { id: 'combo', label: 'Luyện Combo OLL + PLL', group: 'Luyện tập', path: ROUTES.cfopCombo, icon: Flame },
+    { id: 'splits', label: 'Đo 4 pha CFOP', group: 'Luyện tập', path: ROUTES.cfopSplits, icon: BarChart3 },
+    { id: 'cfop-lab', label: 'CFOP Lab 3D', group: 'Luyện tập', path: ROUTES.cfopLab, icon: FlaskConical },
+    { id: 'solves', label: 'Quản lý lượt giải', group: 'Hồ sơ', path: ROUTES.solves, icon: ListOrdered },
+    { id: 'analytics', label: 'Phân tích người chơi', group: 'Hồ sơ', path: ROUTES.analytics, icon: Activity },
+    { id: 'whats-new', label: 'Tính năng mới', group: 'Hệ thống', path: ROUTES.whatsNew, icon: Sparkles },
+    ...(isAdmin ? [{ id: 'admin', label: 'Quản trị Admin', group: 'Hệ thống', path: ROUTES.admin, icon: Shield }] : []),
+  ];
+
+  const filteredCommands = commandItems.filter((item) => {
+    const q = cmdQuery.trim().toLowerCase();
+    if (!q) return true;
+    return item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q);
+  });
+
   return (
     <RealtimeProvider userId={user?.id ?? null}>
     <GlobalInviteToast onAcceptAndNavigate={() => navigate(ROUTES.solo)} />
-    <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar — Pattern 4: Hover-to-Peek + Pin (Arc / Figma style) */}
-      <div
-        className={`hidden md:block shrink-0 relative z-40 transition-[width,opacity] duration-300 ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
-          sidebarPinned ? 'w-64' : 'w-[72px]'
-        } ${focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
-        onMouseEnter={() => setSidebarHovered(true)}
-        onMouseLeave={() => setSidebarHovered(false)}
+    <div className="min-h-screen flex flex-col">
+      {/* Apple Floating Frosted Top Navigation (Desktop & Mobile unified) */}
+      <header
+        className={`app-header sticky top-0 z-40 transition-opacity duration-200 ${
+          focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
       >
-        <aside
-          className={`app-sidebar fixed left-0 top-0 bottom-0 z-40 flex flex-col justify-between transition-[width,padding,box-shadow] duration-300 ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
-            sidebarExpanded
-              ? `w-64 p-3.5 ${!sidebarPinned ? 'shadow-2xl' : ''}`
-              : 'w-[72px] p-2.5'
-          }`}
-        >
-          <div className="space-y-4 overflow-y-auto overflow-x-hidden pr-0.5">
-            {/* Brand Logo + Pin Button (smoothly fades in when expanded) */}
-            <div className="flex items-center justify-between gap-2 min-h-[40px] px-1">
-              <button
-                type="button"
-                onClick={() => go(ROUTES.timer)}
-                title="RubikTrainer"
-                className="flex items-center gap-2.5 text-left cursor-pointer min-w-0 py-1 focus:outline-none"
-              >
-                <div className="grid grid-cols-2 gap-0.5 p-1.5 bg-zinc-900 rounded-xl shadow-sm shrink-0">
-                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ef4444]" />
-                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3b82f6]" />
-                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#facc15]" />
-                  <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22c55e]" />
-                </div>
-                <div
-                  className={`min-w-0 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.25,0.8,0.25,1)] ${
-                    sidebarExpanded ? 'opacity-100 max-w-[168px]' : 'opacity-0 max-w-0'
-                  }`}
-                >
-                  <h1 className="app-brand-title text-[15px] font-black tracking-tight leading-none whitespace-nowrap">
-                    RUBIKTRAINER
-                  </h1>
-                  <span className="text-[11px] font-semibold text-zinc-500 block mt-0.5 whitespace-nowrap">
-                    Speedcubing Studio
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleSidebarPinned}
-                className={`p-1.5 rounded-lg transition-all duration-[400ms] shrink-0 cursor-pointer ${
-                  sidebarExpanded ? 'opacity-100 scale-100' : 'opacity-0 scale-75 pointer-events-none w-0 p-0 overflow-hidden'
-                } ${
-                  sidebarPinned
-                    ? 'bg-indigo-600/15 text-indigo-600'
-                    : 'text-zinc-500 hover:bg-zinc-500/10 hover:text-zinc-900'
-                }`}
-                title={sidebarPinned ? 'Bỏ ghim (tự thu khi rê chuột ra)' : 'Ghim cố định Sidebar'}
-                aria-label={sidebarPinned ? 'Bỏ ghim Sidebar' : 'Ghim Sidebar'}
-              >
-                {sidebarPinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
-              </button>
-            </div>
-
-            {/* Grouped Feature Tabs */}
-            <nav className="space-y-3.5">
-              {/* Main: WCA Timer + Collapsible Luyện tập Hub */}
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => go(ROUTES.timer)}
-                  title="WCA Timer"
-                  className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-3 py-2 ${
-                    route.screen === 'timer' ? 'is-active' : ''
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Timer className="w-4 h-4 shrink-0" />
-                    <span
-                      className={`transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] truncate ${
-                        sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
-                      }`}
-                    >
-                      WCA Timer
-                    </span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPracticeMenuOpen((o) => !o)}
-                  title="Luyện tập (CFOP, ZBLL, Combo, Lab, Phân tích)"
-                  className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-3 py-2 ${
-                    isAnyPracticeActive ? 'is-active' : ''
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Dumbbell className="w-4 h-4 shrink-0" />
-                    <span
-                      className={`transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] truncate ${
-                        sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
-                      }`}
-                    >
-                      Luyện tập
-                    </span>
-                  </span>
-                  {sidebarExpanded && (
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-                        practiceMenuOpen || isAnyPracticeActive ? 'rotate-180' : ''
-                      }`}
-                    />
-                  )}
-                </button>
-
-                {sidebarExpanded && (practiceMenuOpen || isAnyPracticeActive) && (
-                  <div className="pl-3 ml-2 border-l-2 border-zinc-300/60 space-y-1 pt-0.5">
-                    {practiceItems.map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => go(item.path)}
-                          title={item.label}
-                          className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-2.5 py-1.5 ${
-                            item.active ? 'is-active' : ''
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <Icon className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{item.label}</span>
-                          </span>
-                          {item.badge && !item.active && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-purple-500/15 text-purple-600 shrink-0">
-                              {item.badge}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
+          {/* Left: Mobile Drawer Trigger + Brand */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="md:hidden neo-btn bg-white min-h-[38px] min-w-[38px] p-2 flex items-center justify-center relative"
+              aria-label="Mở menu tính năng"
+            >
+              <Menu className="w-4 h-4" />
+              {hasUnreadWhatsNew && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => go(ROUTES.timer)}
+              className="flex items-center gap-2.5 cursor-pointer focus:outline-none"
+            >
+              <div className="grid grid-cols-2 gap-[2px] p-1.5 bg-zinc-900 rounded-lg shrink-0">
+                <span className="w-2 h-2 rounded-[2px] bg-white" />
+                <span className="w-2 h-2 rounded-[2px] bg-white/40" />
+                <span className="w-2 h-2 rounded-[2px] bg-white/40" />
+                <span className="w-2 h-2 rounded-[2px] bg-white" />
               </div>
-
-              {sidebarGroups.map((group) => (
-                <div key={group.label} className="space-y-1">
-                  <div className="h-4 flex items-center px-2.5 overflow-hidden">
-                    {sidebarExpanded ? (
-                      <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500 whitespace-nowrap transition-opacity duration-[450ms] opacity-100">
-                        {group.label}
-                      </span>
-                    ) : (
-                      <div className="w-full border-t border-zinc-300/60" />
-                    )}
-                  </div>
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => go(item.path)}
-                        title={item.label}
-                        className={`app-nav-pill w-full text-xs flex items-center justify-between relative whitespace-nowrap overflow-hidden px-3 py-2 ${
-                          item.active ? 'is-active' : ''
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span
-                            className={`transition-all duration-[450ms] ease-[cubic-bezier(0.25,0.8,0.25,1)] truncate ${
-                              sidebarExpanded ? 'opacity-100 max-w-[140px]' : 'opacity-0 max-w-0'
-                            }`}
-                          >
-                            {item.label}
-                          </span>
-                        </span>
-                        {item.id === 'solo' && <SoloNavBadge />}
-                        {item.dot && (
-                          <span
-                            className={`flex h-2 w-2 shrink-0 ${
-                              sidebarExpanded ? 'relative' : 'absolute top-1.5 right-1.5'
-                            }`}
-                          >
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
-                          </span>
-                        )}
-                        {!item.dot && item.badge && !item.active && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-black bg-orange-500/15 text-orange-600 shrink-0 transition-opacity duration-[400ms] ${
-                              sidebarExpanded ? 'opacity-100' : 'opacity-0 w-0 px-0 overflow-hidden'
-                            }`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </nav>
+              <span className="app-brand-title text-[15px] font-semibold tracking-tight whitespace-nowrap">
+                RubikTrainer
+              </span>
+            </button>
           </div>
 
-          {/* Sidebar Footer: Appearance + User / Auth */}
-          <div className="pt-3 border-t border-zinc-200/70 space-y-2">
+          {/* Center: 5 Clean Top-Level Destinations (Desktop) */}
+          <nav
+            aria-label="Điều hướng chính"
+            className="hidden md:flex items-center gap-1 p-1 rounded-full bg-zinc-500/8"
+          >
+            <button
+              type="button"
+              onClick={() => go(ROUTES.timer)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                route.screen === 'timer'
+                  ? 'bg-zinc-900 text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              Timer
+            </button>
+            <button
+              type="button"
+              onClick={() => go(ROUTES.solo)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                route.screen === 'solo'
+                  ? 'bg-zinc-900 text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              Solo <SoloNavBadge />
+            </button>
+            <button
+              type="button"
+              onClick={() => go(ROUTES.daily)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                isRankSection
+                  ? 'bg-zinc-900 text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              BXH
+            </button>
+            <button
+              type="button"
+              onClick={() => go(ROUTES.cfop)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                isCfopSection
+                  ? 'bg-zinc-900 text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              Luyện CFOP
+            </button>
+            <button
+              type="button"
+              onClick={() => go(ROUTES.solves)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer relative flex items-center gap-1.5 ${
+                isProfileSection
+                  ? 'bg-zinc-900 text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              Hồ sơ
+              {hasUnreadWhatsNew && !isProfileSection && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+              )}
+            </button>
+          </nav>
+
+          {/* Right: ⌘K Spotlight + Theme Toggle + Account */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCmdQuery('');
+                setCmdOpen(true);
+              }}
+              aria-label="Tìm nhanh tính năng"
+              title="Tìm nhanh (Ctrl+K / ⌘K)"
+              className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-500 hover:text-zinc-900 bg-zinc-500/8 hover:bg-zinc-500/12 transition-colors cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="font-medium">Tìm nhanh</span>
+              <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/80 border border-zinc-200 text-zinc-500">
+                ⌘K
+              </kbd>
+            </button>
+
             <button
               type="button"
               onClick={toggleDarkMode}
+              className="neo-btn bg-white min-h-[36px] min-w-[36px] p-2 flex items-center justify-center"
               title={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
               aria-label={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-              className={`app-nav-pill w-full py-2 text-xs flex items-center whitespace-nowrap overflow-hidden ${
-                sidebarExpanded ? 'px-3 justify-between' : 'px-0 justify-center'
-              }`}
             >
-              <span className="flex items-center gap-2.5">
-                {activeTheme === 'dark' ? (
-                  <Sun className="w-4 h-4 shrink-0" />
-                ) : (
-                  <Moon className="w-4 h-4 shrink-0" />
-                )}
-                {sidebarExpanded && (
-                  <span>{activeTheme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}</span>
-                )}
+              <span key={activeTheme} className="rt-spin-once inline-flex">
+                {activeTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </span>
-              {sidebarExpanded && (
-                <span className="text-[10px] font-semibold opacity-60">
-                  {activeTheme === 'dark' ? 'Dark' : 'Light'}
-                </span>
-              )}
             </button>
 
             {user ? (
-              sidebarExpanded ? (
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <div className="app-user-chip px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 min-w-0 flex-1">
-                    <UserIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{user.displayName}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="neo-btn bg-white p-2 shrink-0"
-                    title="Đăng xuất"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-1.5">
-                  <div
-                    className="app-user-chip w-9 h-9 text-xs font-black flex items-center justify-center"
-                    title={user.displayName}
-                  >
-                    {user.displayName.slice(0, 1).toUpperCase()}
-                  </div>
-                </div>
-              )
+              <>
+                <button
+                  type="button"
+                  onClick={() => go(ROUTES.analytics)}
+                  className="app-user-chip px-2.5 py-1.5 text-xs font-medium max-w-[120px] truncate flex items-center gap-1.5 cursor-pointer"
+                  title={user.displayName}
+                >
+                  <UserIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{user.displayName}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="neo-btn bg-white min-h-[36px] min-w-[36px] p-2 flex items-center justify-center"
+                  title="Đăng xuất"
+                  aria-label="Đăng xuất"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </>
             ) : (
               <button
                 type="button"
                 onClick={() => setShowAuth(true)}
-                title="Đăng nhập / Đăng ký"
-                className={`neo-btn w-full py-2 text-xs flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                  sidebarExpanded ? 'px-3' : 'px-0'
-                }`}
+                className="neo-btn min-h-[36px] px-3.5 py-1.5 text-xs flex items-center gap-1.5 rounded-full"
                 style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
               >
-                <LogIn className="w-4 h-4 shrink-0" />
-                {sidebarExpanded && <span>Đăng nhập / Đăng ký</span>}
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Đăng nhập</span>
               </button>
             )}
           </div>
-        </aside>
-      </div>
+        </div>
 
-      {/* Mobile Top Header */}
-      <header
-        className={`app-header md:hidden sticky top-0 z-30 px-3 py-2.5 flex items-center justify-between gap-2 transition-opacity duration-200 ${
-          focusMode ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className="neo-btn bg-white min-h-[40px] min-w-[40px] p-2 flex items-center justify-center relative"
-            aria-label="Mở menu tính năng"
-          >
-            <Menu className="w-4 h-4" />
-            {hasUnreadWhatsNew && (
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => go(ROUTES.timer)}
-            className="flex items-center gap-2 cursor-pointer"
-          >
-            <div className="grid grid-cols-2 gap-0.5 p-1 bg-zinc-900 rounded-lg">
-              <span className="w-2 h-2 rounded-[2px] bg-[#ef4444]" />
-              <span className="w-2 h-2 rounded-[2px] bg-[#3b82f6]" />
-              <span className="w-2 h-2 rounded-[2px] bg-[#facc15]" />
-              <span className="w-2 h-2 rounded-[2px] bg-[#22c55e]" />
+        {/* Contextual Sub-Navigation Bar (only on multi-page sections) */}
+        {activeSubTabs && (
+          <div className="border-t border-zinc-200/70">
+            <div className="max-w-[1280px] mx-auto px-3 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar py-1.5">
+              {activeSubTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => go(tab.path)}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    tab.active
+                      ? 'bg-zinc-500/12 text-zinc-900 font-semibold'
+                      : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-500/6'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {'dot' in tab && Boolean(tab.dot) && !tab.active && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  )}
+                </button>
+              ))}
             </div>
-            <span className="app-brand-title text-sm font-black tracking-tight">RUBIKTRAINER</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={toggleDarkMode}
-            className="neo-btn bg-white min-h-[40px] min-w-[40px] p-2 flex items-center justify-center"
-            title={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-            aria-label={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-          >
-            {activeTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-          {user ? (
-            <>
-              <span className="app-user-chip px-2.5 py-1 text-xs font-bold max-w-[110px] truncate">
-                {user.displayName}
-              </span>
-              <button onClick={handleLogout} className="neo-btn bg-white p-1.5" title="Đăng xuất">
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowAuth(true)}
-              className="neo-btn min-h-[40px] px-3.5 py-2 text-xs flex items-center gap-1.5"
-              style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
-            >
-              <LogIn className="w-3.5 h-3.5" /> Đăng nhập
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </header>
+
+      {/* Spotlight Command Palette (⌘K / Ctrl+K) */}
+      {cmdOpen && (
+        <div
+          className="rt-backdrop-enter fixed inset-0 z-50 flex items-start justify-center bg-black/45 backdrop-blur-xs pt-[12vh] p-4"
+          onClick={() => setCmdOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tìm nhanh tính năng"
+            className="rt-modal-enter neo-card w-full max-w-lg overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-200/70">
+              <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+              <input
+                type="text"
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Đi tới màn hình (Timer, OLL, ZBLL, Solo, BXH...)"
+                aria-label="Tìm nhanh tính năng"
+                autoFocus
+                className="flex-1 bg-transparent text-sm font-medium outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setCmdOpen(false)}
+                aria-label="Đóng tìm nhanh"
+                className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[340px] overflow-y-auto p-2 space-y-0.5">
+              {filteredCommands.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setCmdOpen(false);
+                      go(item.path);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 hover:bg-zinc-500/10 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="w-4 h-4 text-zinc-500 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    <span className="text-[11px] text-zinc-400">{item.group}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  toggleDarkMode();
+                  setCmdOpen(false);
+                }}
+                className="w-full px-3 py-2.5 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 hover:bg-zinc-500/10 transition-colors cursor-pointer border-t border-zinc-200/70 mt-1 pt-2.5"
+              >
+                <span className="flex items-center gap-2.5">
+                  {activeTheme === 'dark' ? (
+                    <Sun className="w-4 h-4 text-zinc-500 shrink-0" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-zinc-500 shrink-0" />
+                  )}
+                  <span>
+                    {activeTheme === 'dark' ? 'Chuyển sang Apple Light' : 'Chuyển sang Apple Dark'}
+                  </span>
+                </span>
+                <span className="text-[11px] text-zinc-400">Giao diện</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Slide-Over Sidebar Drawer */}
       {mobileMenuOpen && (
         <div
-          className="md:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex"
+          className="rt-backdrop-enter md:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Menu tính năng"
-            className="app-sidebar w-64 max-w-[82vw] h-full p-4 flex flex-col justify-between overflow-y-auto"
+            className="rt-drawer-left app-sidebar w-64 max-w-[82vw] h-full p-4 flex flex-col justify-between overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-4">
@@ -1077,8 +1065,21 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Area (Wide Full-Viewport Container) */}
-      <main className="flex-1 min-w-0 max-w-[1520px] w-full mx-auto px-3 pt-3 pb-24 md:px-6 md:py-5">
+      {/* Main Content Area */}
+      <main
+        key={
+          route.screen === 'handbook'
+            ? `handbook-${route.category}-${route.subview}`
+            : route.screen === 'leaderboard'
+              ? `leaderboard-${route.scope}`
+              : route.screen
+        }
+        className={
+          route.screen === 'timer'
+            ? 'rt-page-enter flex-1 min-w-0 max-w-[1440px] w-full mx-auto px-3 pt-3 pb-24 md:px-6 md:py-5'
+            : 'rt-page-enter flex-1 min-w-0 max-w-[1280px] w-full mx-auto px-4 pt-4 pb-24 md:px-6 md:py-6'
+        }
+      >
         {route.screen === 'timer' && (
           <TimerView
             sessions={sessions}

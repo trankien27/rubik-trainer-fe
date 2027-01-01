@@ -53,14 +53,14 @@ export function OllPllTagModal({ solve, onClose, onSave }: OllPllTagModalProps) 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-3"
+      className="rt-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-3"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Gắn nhanh OLL và PLL"
-        className="neo-card w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden"
+        className="rt-modal-enter neo-card w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -436,56 +436,62 @@ export function TimerView({
 
   return (
     <div className="space-y-3.5">
-      {/* Clean Top Scramble Bar (Desktop & Mobile unified) */}
-      <div
-        className={`neo-card px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-opacity duration-200 ${
-          isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      {/* Unified Single-Surface Workspace separated by pure whitespace */}
+      <div className="neo-card overflow-hidden">
+        {/* Row 1: Large Centered Scramble Bar */}
+        <div
+          className={`px-4 sm:px-6 pt-4 pb-2 grid grid-cols-[auto_1fr_auto] items-center gap-3 transition-opacity duration-200 ${
+            isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
           <span
-            className="px-2 py-0.5 rounded-lg text-[11px] font-black shrink-0"
+            className="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0"
             style={{ backgroundColor: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
           >
             3x3x3
           </span>
-          <p className="font-mono font-bold text-xs sm:text-sm md:text-base tracking-wide text-zinc-900 select-all leading-snug">
+
+          <p
+            key={scramble}
+            className="rt-scramble-enter font-mono font-semibold text-base sm:text-xl md:text-2xl tracking-wide text-zinc-900 select-all leading-relaxed text-center px-2"
+          >
             {scramble}
           </p>
+
+          <div className="flex items-center gap-1.5 shrink-0 justify-self-end">
+            <button
+              type="button"
+              onClick={() => setShowMobileCube(true)}
+              className="lg:hidden neo-btn bg-white min-h-[38px] min-w-[38px] px-2.5 py-2 text-xs flex items-center justify-center gap-1"
+              title="Xem mô phỏng Scramble"
+              aria-label="Xem mô phỏng Scramble"
+            >
+              <Grid2x2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onNewScramble}
+              className="neo-btn bg-white min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 px-2.5 py-2 sm:py-1.5 text-xs flex items-center justify-center gap-1.5"
+              title="Tráo mới"
+              aria-label="Tráo mới"
+            >
+              <span key={scramble} className="rt-spin-once inline-flex">
+                <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </span>
+              <span className="hidden sm:inline">Tráo mới</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowMobileCube(true)}
-            className="lg:hidden neo-btn bg-white min-h-[38px] min-w-[38px] px-2.5 py-2 text-xs flex items-center justify-center gap-1"
-            title="Xem mô phỏng Scramble"
-            aria-label="Xem mô phỏng Scramble"
-          >
-            <Grid2x2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onNewScramble}
-            className="neo-btn bg-white min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 px-2.5 py-2 sm:py-1.5 text-xs flex items-center justify-center gap-1.5"
-            title="Tráo mới"
-            aria-label="Tráo mới"
-          >
-            <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            <span className="hidden sm:inline">Tráo mới</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Clean 2-Column Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-        {/* LEFT (8 cols): Clean Timer Stage + Compact 4-Stat Strip */}
-        <div className="lg:col-span-8 space-y-3 min-w-0">
-          <div
-            className={`neo-card p-5 sm:p-7 md:p-9 flex flex-col items-center justify-between min-h-[310px] md:min-h-[380px] select-none relative ${
-              pbBanner ? 'rt-pb-celebrate ring-2 ring-emerald-400' : ''
-            }`}
-          >
+        {/* Row 2: Main 2-Column Split (8 cols Timer + Stats | 4 cols BXH / Phiên) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          {/* LEFT (8 cols): Timer Stage + Seamless Hairline 4-Stat Strip */}
+          <div className="lg:col-span-8 flex flex-col justify-between min-w-0">
+            <div
+              className={`p-5 sm:p-7 md:p-9 flex flex-col items-center justify-between flex-1 min-h-[300px] md:min-h-[360px] select-none relative ${
+                pbBanner ? 'rt-pb-celebrate' : ''
+              }`}
+            >
             {/* Minimal Top Row: Subtle active-mode summary + 1 Settings button */}
             <div
               className={`w-full flex items-center justify-between gap-2 transition-opacity ${
@@ -536,7 +542,7 @@ export function TimerView({
 
                 {settingsOpen && (
                   <div
-                    className="neo-card absolute right-0 top-10 z-30 w-72 p-4 space-y-3 text-left cursor-default shadow-xl"
+                    className="rt-modal-enter origin-top-right neo-card absolute right-0 top-10 z-30 w-72 p-4 space-y-3 text-left cursor-default shadow-xl"
                     style={{ backgroundColor: 'var(--rt-surface-strong)' }}
                   >
                     <div className="flex items-center justify-between pb-1 border-b border-zinc-200/70">
@@ -687,7 +693,7 @@ export function TimerView({
             </div>
 
             {pbBanner && !isFocusHidden && (
-              <div className="mt-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 text-xs font-black flex items-center gap-1.5">
+              <div className="rt-micro-pop mt-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 text-xs font-black flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" /> {pbBanner}
               </div>
             )}
@@ -725,7 +731,13 @@ export function TimerView({
               )}
 
               <div
-                className={`app-timer-glow font-black leading-none transition-colors ${timerColor} ${
+                className={`app-timer-glow font-black leading-none transition-[color,transform] duration-150 ${timerColor} ${
+                  phase === 'HOLDING'
+                    ? 'scale-[0.975]'
+                    : phase === 'READY'
+                      ? 'rt-ready-pop'
+                      : ''
+                } ${
                   phase === 'RUNNING' && hideTimeWhileSolving
                     ? 'text-4xl sm:text-5xl md:text-6xl tracking-tight text-zinc-400 animate-pulse'
                     : 'text-7xl sm:text-8xl md:text-9xl font-mono tab-nums'
@@ -771,7 +783,8 @@ export function TimerView({
 
             {/* Clean Unified Bottom Action Strip */}
             <div
-              className={`flex flex-wrap items-center justify-center gap-1.5 transition-opacity ${
+              key={latestSolve?.id ?? 'empty'}
+              className={`rt-slide-up flex flex-wrap items-center justify-center gap-1.5 transition-opacity ${
                 isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
@@ -856,43 +869,43 @@ export function TimerView({
             </div>
           </div>
 
-          {/* Compact 4-Stat Strip (Always visible, zero clutter) */}
+          {/* Clean 4-Stat Strip (borderless) */}
           <div
-            className={`grid grid-cols-4 gap-2.5 transition-opacity duration-200 ${
+            className={`grid grid-cols-4 transition-opacity duration-200 ${
               isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
             }`}
           >
-            <div className="neo-card-sm p-3 text-center">
-              <div className="text-[11px] font-bold text-zinc-500">Ao5</div>
-              <div className="font-mono text-lg sm:text-xl font-black tab-nums mt-0.5">
+            <div className="py-3 px-2 text-center">
+              <div className="text-[11px] font-medium text-zinc-500">Ao5</div>
+              <div className="font-mono text-lg sm:text-xl font-bold tab-nums mt-0.5">
                 {formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf)}
               </div>
-              <div className="text-[10px] text-zinc-500 hidden sm:block">
+              <div className="text-[10px] text-zinc-400 hidden sm:block">
                 Best {formatMs(stats.bestAo5Ms)}
               </div>
             </div>
-            <div className="neo-card-sm p-3 text-center">
-              <div className="text-[11px] font-bold text-zinc-500">Ao12</div>
-              <div className="font-mono text-lg sm:text-xl font-black tab-nums mt-0.5">
+            <div className="py-3 px-2 text-center">
+              <div className="text-[11px] font-medium text-zinc-500">Ao12</div>
+              <div className="font-mono text-lg sm:text-xl font-bold tab-nums mt-0.5">
                 {formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf)}
               </div>
-              <div className="text-[10px] text-zinc-500 hidden sm:block">
+              <div className="text-[10px] text-zinc-400 hidden sm:block">
                 Best {formatMs(stats.bestAo12Ms)}
               </div>
             </div>
-            <div className="neo-card-sm p-3 text-center">
-              <div className="text-[11px] font-bold text-zinc-500">Best</div>
-              <div className="font-mono text-lg sm:text-xl font-black text-emerald-600 tab-nums mt-0.5">
+            <div className="py-3 px-2 text-center">
+              <div className="text-[11px] font-medium text-zinc-500">Best</div>
+              <div className="font-mono text-lg sm:text-xl font-bold text-emerald-600 tab-nums mt-0.5">
                 {formatMs(stats.bestSingleMs)}
               </div>
-              <div className="text-[10px] text-zinc-500 hidden sm:block">PB Single</div>
+              <div className="text-[10px] text-zinc-400 hidden sm:block">PB Single</div>
             </div>
-            <div className="neo-card-sm p-3 text-center">
-              <div className="text-[11px] font-bold text-zinc-500">Mean</div>
-              <div className="font-mono text-lg sm:text-xl font-black tab-nums mt-0.5">
+            <div className="py-3 px-2 text-center">
+              <div className="text-[11px] font-medium text-zinc-500">Mean</div>
+              <div className="font-mono text-lg sm:text-xl font-bold tab-nums mt-0.5">
                 {formatMs(stats.meanMs)}
               </div>
-              <div className="text-[10px] text-zinc-500 hidden sm:block">
+              <div className="text-[10px] text-zinc-400 hidden sm:block">
                 {stats.totalSolves} lượt
               </div>
             </div>
@@ -900,10 +913,10 @@ export function TimerView({
 
           {/* CFOP 4-Phase Diagnosis (Only shown when CFOP split mode recorded a solve) */}
           {cfopDiagnosis && !isFocusHidden && (
-            <div className="neo-card p-3.5 space-y-2.5">
+            <div className="p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-black">
-                  <Layers className="w-4 h-4 text-indigo-600" />
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Layers className="w-4 h-4 text-zinc-500" />
                   Phân tích 4 pha CFOP lượt vừa rồi
                 </div>
                 {cfopDiagnosis.bottleneck && onOpenHandbookCategory && (
@@ -917,7 +930,7 @@ export function TimerView({
                   </button>
                 )}
               </div>
-              <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-zinc-500/15">
+              <div className="h-2 w-full rounded-full overflow-hidden flex bg-zinc-500/15">
                 {cfopDiagnosis.items.map((item) => (
                   <div
                     key={item.key}
@@ -926,13 +939,13 @@ export function TimerView({
                   />
                 ))}
               </div>
-              <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="grid grid-cols-4 text-center">
                 {cfopDiagnosis.items.map((item) => (
-                  <div key={item.key} className="neo-card-sm p-1.5">
-                    <div className="text-[10px] font-black" style={{ color: item.color }}>
+                  <div key={item.key} className="py-1 px-1.5">
+                    <div className="text-[10px] font-semibold" style={{ color: item.color }}>
                       {item.label}
                     </div>
-                    <div className="font-mono text-xs font-black tab-nums">{formatMs(item.ms)}</div>
+                    <div className="font-mono text-xs font-bold tab-nums">{formatMs(item.ms)}</div>
                     <div className="text-[10px] text-zinc-500">
                       {item.pct}% / {item.targetPct}%
                     </div>
@@ -945,7 +958,7 @@ export function TimerView({
 
         {/* RIGHT (4 cols): Compact Global Ranking (with toggle to Session History) */}
         <div
-          className={`lg:col-span-4 neo-card p-4 flex flex-col min-h-[430px] lg:max-h-[505px] transition-opacity duration-200 ${
+          className={`lg:col-span-4 p-4 lg:border-l border-zinc-200/80 flex flex-col min-h-[420px] lg:max-h-[490px] transition-opacity duration-200 ${
             isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
         >
@@ -1217,20 +1230,20 @@ export function TimerView({
         </div>
       </div>
 
-      {/* BOTTOM FULL-VIEWPORT ROW: Progress Chart + Time Distribution & Daily Ao5 + 2D/3D Cube */}
+      {/* Row 3: BOTTOM ROW (single top hairline separator) */}
       <div
-        className={`grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start transition-opacity duration-200 ${
+        className={`grid grid-cols-1 lg:grid-cols-12 border-t border-zinc-200/80 items-stretch transition-opacity duration-200 ${
           isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
         {/* 1. Progress Trend Chart (5 cols) */}
-        <div className="lg:col-span-5 neo-card p-4 flex flex-col justify-between gap-2 min-w-0">
+        <div className="lg:col-span-5 p-4 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-black flex items-center gap-1.5">
+            <span className="text-xs font-semibold flex items-center gap-1.5">
               <TrendingUp className="w-3.5 h-3.5 text-zinc-500" />
               Biểu đồ tiến bộ (30 lượt gần nhất)
             </span>
-            <div className="flex items-center gap-2.5 text-[11px] font-semibold text-zinc-500">
+            <div className="flex items-center gap-2.5 text-[11px] font-medium text-zinc-500">
               <span className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-[#3b82f6] inline-block" /> Single
               </span>
@@ -1244,7 +1257,7 @@ export function TimerView({
             {chartData.length >= 2 ? (
               <Suspense
                 fallback={
-                  <div className="h-44 flex items-center justify-center text-xs font-bold text-zinc-500">
+                  <div className="h-44 flex items-center justify-center text-xs font-medium text-zinc-500">
                     Đang tải biểu đồ...
                   </div>
                 }
@@ -1252,19 +1265,19 @@ export function TimerView({
                 <SolveTrendChart data={chartData} />
               </Suspense>
             ) : (
-              <div className="py-12 text-center text-xs font-semibold text-zinc-500 rounded-xl bg-zinc-500/5">
+              <div className="py-12 text-center text-xs font-medium text-zinc-400">
                 Giải ít nhất 2 lượt để hiển thị biểu đồ tiến bộ
               </div>
             )}
           </div>
         </div>
 
-        {/* 2. Sub-X Time Distribution + Daily Ao5 Quick Card (4 cols) */}
-        <div className="lg:col-span-4 neo-card p-4 flex flex-col justify-between gap-3.5 min-w-0">
+        {/* 2. Sub-X Time Distribution + Daily Ao5 Quick Bar (4 cols) */}
+        <div className="lg:col-span-4 p-4 flex flex-col justify-between gap-3.5 min-w-0">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black">Phân bố ngưỡng thời gian</span>
-              <span className="text-[11px] font-semibold text-zinc-500">
+              <span className="text-xs font-semibold">Phân bố ngưỡng thời gian</span>
+              <span className="text-[11px] font-medium text-zinc-500">
                 {timeDistribution.total} lượt hợp lệ
               </span>
             </div>
@@ -1272,16 +1285,16 @@ export function TimerView({
             <div className="space-y-2">
               {timeDistribution.buckets.map((b) => (
                 <div key={b.label} className="grid grid-cols-12 items-center gap-2 text-xs">
-                  <span className="col-span-3 font-mono text-[11px] font-bold text-zinc-600">
+                  <span className="col-span-3 font-mono text-[11px] font-medium text-zinc-600">
                     {b.label}
                   </span>
-                  <div className="col-span-7 h-2 rounded-full bg-zinc-500/10 overflow-hidden">
+                  <div className="col-span-7 h-1.5 rounded-full bg-zinc-500/10 overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{ width: `${b.pct}%`, backgroundColor: b.color }}
                     />
                   </div>
-                  <span className="col-span-2 font-mono text-[11px] font-bold text-zinc-500 text-right tab-nums">
+                  <span className="col-span-2 font-mono text-[11px] font-medium text-zinc-500 text-right tab-nums">
                     {b.pct}%
                   </span>
                 </div>
@@ -1289,20 +1302,14 @@ export function TimerView({
             </div>
           </div>
 
-          <div
-            className="p-3 rounded-xl flex items-center justify-between gap-2.5"
-            style={{
-              backgroundColor: 'var(--rt-accent-soft)',
-              border: '1px solid rgba(0, 113, 227, 0.14)',
-            }}
-          >
+          <div className="pt-3 flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="text-xs font-black flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--rt-accent)' }} />
+              <div className="text-xs font-semibold flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
                 Daily Ao5 hôm nay
               </div>
               <p className="text-[11px] text-zinc-500 leading-snug mt-0.5">
-                5 scramble chung toàn server • Đua BXH Ngày
+                5 scramble chung toàn server · Đua BXH Ngày
               </p>
             </div>
             {onOpenDaily && (
@@ -1319,9 +1326,9 @@ export function TimerView({
         </div>
 
         {/* 3. Always-Visible 2D / 3D Scramble Preview (3 cols) */}
-        <div className="hidden lg:flex lg:col-span-3 neo-card p-4 flex-col justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="hidden lg:flex lg:col-span-3 p-4 flex-col justify-between gap-2 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-black flex items-center gap-1.5">
+            <span className="text-xs font-semibold flex items-center gap-1.5">
               <Box className="w-3.5 h-3.5 text-zinc-500" />
               Mô phỏng Scramble
             </span>
@@ -1329,8 +1336,8 @@ export function TimerView({
               <button
                 type="button"
                 onClick={() => setCubePreviewMode('2d')}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
-                  cubePreviewMode === '2d' ? 'bg-indigo-600 text-white' : 'text-zinc-600'
+                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                  cubePreviewMode === '2d' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                 }`}
               >
                 2D
@@ -1338,8 +1345,8 @@ export function TimerView({
               <button
                 type="button"
                 onClick={() => setCubePreviewMode('3d')}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
-                  cubePreviewMode === '3d' ? 'bg-indigo-600 text-white' : 'text-zinc-600'
+                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                  cubePreviewMode === '3d' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                 }`}
               >
                 3D
@@ -1354,7 +1361,7 @@ export function TimerView({
               <div className="w-full">
                 <Suspense
                   fallback={
-                    <div className="h-[220px] flex items-center justify-center text-xs font-bold text-zinc-500">
+                    <div className="h-[220px] flex items-center justify-center text-xs font-medium text-zinc-500">
                       Đang tải khối 3D...
                     </div>
                   }
@@ -1365,20 +1372,21 @@ export function TimerView({
             )}
           </div>
 
-          <div className="text-center text-[10.5px] font-semibold text-zinc-500">
-            {cubePreviewMode === '2d' ? 'Trắng trên • Xanh lá trước' : 'Tua từng bước Scramble'}
+          <div className="text-center text-[10.5px] font-medium text-zinc-500">
+            {cubePreviewMode === '2d' ? 'Trắng trên · Xanh lá trước' : 'Tua từng bước Scramble'}
           </div>
         </div>
+      </div>
       </div>
 
       {/* Mobile Cube Popup */}
       {showMobileCube && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+          className="rt-backdrop-enter fixed inset-0 z-50 lg:hidden flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
           onClick={() => setShowMobileCube(false)}
         >
           <div
-            className="neo-card p-4 w-full max-w-xs space-y-3"
+            className="rt-modal-enter neo-card p-4 w-full max-w-xs space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">

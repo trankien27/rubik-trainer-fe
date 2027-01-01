@@ -84,14 +84,14 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      className="rt-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-modal-title"
-        className="neo-card w-full max-w-md p-6 relative"
+        className="rt-modal-enter neo-card w-full max-w-md p-6 relative"
         onClick={(e) => e.stopPropagation()}
       >
         <button
