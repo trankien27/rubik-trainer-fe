@@ -375,6 +375,8 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const myAllDone = isRoomAvg
     ? myCompletedCount >= avgTargetCount
     : Boolean(meInRoom?.submittedCurrentRound);
+  const revealOpponentAvg =
+    !isRoomAvg || effectiveSpectator || room?.status === 'FINISHED' || myAllDone;
   const activeScramble = (() => {
     if (!room) return '';
     if (isRoomAvg && room.scrambles && room.scrambles.length > 0) {
@@ -1992,7 +1994,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 <span className="mx-2 text-slate-300">—</span>
                 <span className="text-indigo-600">
                   {isRoomAvg && oppAo5Summary
-                    ? oppAo5Summary.count === avgTargetCount
+                    ? revealOpponentAvg && oppAo5Summary.count === avgTargetCount
                       ? formatAo5Value(oppAo5FinishedMs ?? oppAo5Summary.ao5Ms, oppAo5Summary.isDnf)
                       : `${oppCompletedCount}/${avgTargetCount}`
                     : opponentInRoom?.score ?? 0}
@@ -2443,20 +2445,6 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                           : 'Đã ghi kết quả · Đang chờ đối thủ hoàn thành...'
                         : 'Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ'}
                     </p>
-                    {canTimerRun && phase === 'IDLE' && (
-                      <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onPointerUp={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void submitOnlineSolve(1, 'DNF');
-                        }}
-                        className="mt-2.5 px-3 py-1 rounded-lg text-[11px] font-extrabold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
-                      >
-                        Bỏ lượt (DNF)
-                      </button>
-                    )}
                   </div>
 
                   {/* Compact Ao5 / Ao12 Strip when format === AO5 | AO12 */}
@@ -2514,19 +2502,22 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       <div className="p-2.5 rounded-2xl bg-indigo-50/80 border border-indigo-200/70 space-y-1">
                         <div className="flex items-center justify-between text-[10px] font-extrabold text-indigo-800">
                           <span>ĐỐI THỦ</span>
-                          {oppAo5Summary.count === avgTargetCount - 1 && (
+                          {!revealOpponentAvg ? (
+                            <span className="font-medium text-indigo-600/80">Ẩn đến khi bạn xong</span>
+                          ) : oppAo5Summary.count === avgTargetCount - 1 ? (
                             <span className="font-mono">
                               BPA {formatAo5Value(oppAo5Summary.bpaMs, oppAo5Summary.bpaDnf)} · WPA {formatAo5Value(oppAo5Summary.wpaMs, oppAo5Summary.wpaDnf)}
                             </span>
-                          )}
+                          ) : null}
                         </div>
                         <div className={`grid gap-1 ${avgTargetCount === 12 ? 'grid-cols-6' : 'grid-cols-5'}`}>
                           {Array.from({ length: avgTargetCount }, (_, idx) => idx).map((idx) => {
-                            const r = room.rounds[idx];
+                            const r = revealOpponentAvg ? room.rounds[idx] : undefined;
                             const oppDoneHidden = !r && idx < oppCompletedCount;
                             const eff = r ? (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs) : undefined;
                             const pen = r ? (amIPlayer1 ? r.p2Penalty : r.p1Penalty) : 'OK';
                             const dropped =
+                              revealOpponentAvg &&
                               oppAo5Summary.count === avgTargetCount &&
                               (oppAo5Summary.bestIndex === idx || oppAo5Summary.worstIndex === idx);
                             const txt = r
@@ -2718,7 +2709,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
           </div>
 
           {/* Compact Rounds Log */}
-          {room.rounds.length > 0 && (
+          {room.rounds.length > 0 && revealOpponentAvg && (
             <div
               className={`neo-card p-3.5 transition-opacity duration-200 ${
                 isSolvingFocus ? 'opacity-20' : 'opacity-100'

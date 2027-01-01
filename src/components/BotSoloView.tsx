@@ -879,25 +879,9 @@ export function BotSoloView({ user }: BotSoloViewProps) {
                 )}
               </div>
             ) : (
-              <>
-                <p className="text-xs font-medium text-slate-500 mt-3">
-                  Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ
-                </p>
-                {canTimerRun && phase === 'IDLE' && (
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onPointerUp={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      confirmPlayerSolve(1, 'DNF');
-                    }}
-                    className="mt-3 px-3 py-1 rounded-lg text-[11px] font-extrabold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer"
-                  >
-                    Bỏ lượt (DNF)
-                  </button>
-                )}
-              </>
+              <p className="text-xs font-medium text-slate-500 mt-3">
+                Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ
+              </p>
             )}
           </div>
 
