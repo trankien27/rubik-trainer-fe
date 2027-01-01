@@ -1,4 +1,5 @@
-// Exact 3x3x3 Rubik's Cube Simulator (54 stickers) + WCA Scramble Generator
+// Exact 3x3x3 Rubik's Cube Simulator (54 stickers) + WCA Random-State Scramble Generator (min2phase / Kociemba two-phase)
+import min2phase from 'min2phase.js';
 
 export type FaceKey = 'U' | 'R' | 'F' | 'D' | 'L' | 'B';
 export type CubeState = Record<FaceKey, FaceKey[]>;
@@ -7,16 +8,21 @@ const FACES: FaceKey[] = ['U', 'D', 'L', 'R', 'F', 'B'];
 const AXIS = [0, 0, 1, 1, 2, 2];
 const MODIFIERS = ['', "'", '2'];
 
-export const FACE_COLORS: Record<FaceKey, string> = {
-  U: '#ffffff', // White
-  D: '#facc15', // Yellow
-  F: '#22c55e', // Green
-  B: '#3b82f6', // Blue
-  L: '#f97316', // Orange
-  R: '#ef4444', // Red
-};
+let min2phaseInitialized = false;
+let sharedSearch: InstanceType<typeof min2phase.Search> | null = null;
 
-export function generateScramble3x3(length = 20): string {
+function ensureMin2PhaseReady(): InstanceType<typeof min2phase.Search> {
+  if (!min2phaseInitialized) {
+    min2phase.initFull();
+    min2phaseInitialized = true;
+  }
+  if (!sharedSearch) {
+    sharedSearch = new min2phase.Search();
+  }
+  return sharedSearch;
+}
+
+function generateRandomMoveFallback(length = 20): string {
   const moves: string[] = [];
   let lastFace = -1;
   let secondLastFace = -1;
@@ -33,6 +39,46 @@ export function generateScramble3x3(length = 20): string {
   }
 
   return moves.join(' ');
+}
+
+export const FACE_COLORS: Record<FaceKey, string> = {
+  U: '#ffffff', // White
+  D: '#facc15', // Yellow
+  F: '#22c55e', // Green
+  B: '#3b82f6', // Blue
+  L: '#f97316', // Orange
+  R: '#ef4444', // Red
+};
+
+/**
+ * Generates an official WCA-style Random-State 3x3x3 scramble using min2phase
+ * (Kociemba two-phase solver, same algorithm as TNoodle / csTimer).
+ * Enforces WCA Regulation 4b3 minimum distance (>= 2 moves from solved).
+ * Note: `maxDepth` defaults to 21 (standard WCA/TNoodle cap).
+ */
+export function generateScramble3x3(maxDepth = 21): string {
+  try {
+    const search = ensureMin2PhaseReady();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const randomFacelets = min2phase.randomCube();
+      const raw = search.solution(
+        randomFacelets,
+        maxDepth,
+        1_000_000,
+        0,
+        min2phase.INVERSE_SOLUTION
+      );
+      if (!raw || raw.startsWith('Error')) continue;
+      const normalized = raw.trim().replace(/\s+/g, ' ');
+      const moveCount = normalized ? normalized.split(' ').length : 0;
+      if (moveCount >= 2) {
+        return normalized;
+      }
+    }
+  } catch {
+    // Fall back safely if solver throws in an unexpected environment
+  }
+  return generateRandomMoveFallback(20);
 }
 
 export function createSolvedCube(): CubeState {
