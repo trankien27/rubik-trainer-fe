@@ -559,17 +559,7 @@ export function LlComboTrainerView({
           </div>
 
           {/* WCA Timer Box */}
-          <div
-            onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('button')) return;
-              handlePressDown();
-            }}
-            onPointerUp={(e) => {
-              if ((e.target as HTMLElement).closest('button')) return;
-              handlePressUp();
-            }}
-            className="neo-card p-6 md:p-8 flex flex-col items-center justify-between min-h-[260px] select-none touch-none cursor-pointer"
-          >
+          <div className="neo-card p-6 md:p-8 flex flex-col items-center justify-between min-h-[260px] select-none">
             <div className="w-full flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <button
@@ -595,6 +585,8 @@ export function LlComboTrainerView({
                 <button
                   type="button"
                   onClick={() => setSoundEnabled((v) => !v)}
+                  aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
+                  title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
                   className="neo-btn bg-white p-1.5"
                 >
                   {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -607,7 +599,14 @@ export function LlComboTrainerView({
               )}
             </div>
 
-            <div className="py-5 text-center">
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Khu vực bấm đồng hồ luyện OLL và PLL"
+              onPointerDown={() => handlePressDown()}
+              onPointerUp={() => handlePressUp()}
+              className="py-5 text-center w-full flex-1 flex flex-col items-center justify-center touch-none cursor-pointer focus:outline-none"
+            >
               <div className={`app-timer-glow text-7xl sm:text-8xl font-mono font-black tab-nums leading-none ${timerColor}`}>
                 {displayTime}
               </div>
@@ -750,7 +749,15 @@ export function LlComboTrainerView({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <div className="lg:col-span-7 space-y-3">
+            <div
+              className={`${
+                (analyticsTab === 'timer' && slowUntaggedTimerSolves.length > 0) ||
+                activeAnalytics.slowestOlls.length > 0 ||
+                activeAnalytics.slowestPlls.length > 0
+                  ? 'lg:col-span-7'
+                  : 'lg:col-span-12'
+              } space-y-3`}
+            >
           {/* Top Slowest OLL+PLL Combos */}
           <div className="neo-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -766,8 +773,10 @@ export function LlComboTrainerView({
             {activeAnalytics.comboRows.length === 0 ? (
               <div className="py-8 text-center text-xs font-semibold text-zinc-500">
                 {analyticsTab === 'timer'
-                  ? 'Chưa có lượt Timer nào được gắn OLL/PLL. Hãy gắn nhanh ở danh sách bên dưới hoặc nút "Tag OLL/PLL" trên trang WCA Timer!'
-                  : 'Chưa có lượt Drill nào. Hãy giải vài cặp OLL + PLL bên trái để đo tốc độ riêng mặt cuối!'}
+                  ? slowUntaggedTimerSolves.length > 0
+                    ? 'Chưa có lượt Timer nào được gắn OLL/PLL. Hãy gắn nhanh ở danh sách bên cạnh hoặc bấm nút "Gắn OLL/PLL" trên trang WCA Timer!'
+                    : 'Chưa có lượt Timer nào được gắn OLL/PLL. Hãy giải trên trang WCA Timer rồi bấm nút "Gắn OLL/PLL" sau mỗi lượt giải!'
+                  : 'Chưa có lượt Drill nào. Hãy chuyển sang "Phòng Luyện (Drill)" để đo tốc độ riêng mặt cuối!'}
               </div>
             ) : (
               <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">

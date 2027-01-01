@@ -186,7 +186,7 @@ export function PlayerAnalyticsView({
 
   if (!user) {
     return (
-      <div className="max-w-3xl mx-auto py-8 space-y-4">
+      <div className="max-w-4xl mx-auto py-4 sm:py-8 space-y-4">
         <div className="neo-card p-6 sm:p-8 text-center space-y-4">
           <div
             className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center"
@@ -209,6 +209,32 @@ export function PlayerAnalyticsView({
           >
             <LogIn className="w-4 h-4" /> Đăng nhập để mở khóa phân tích
           </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {[
+            {
+              title: 'Xu hướng Ao5 / Ao12 / Ao50',
+              desc: 'Theo dõi đường cong tiến bộ theo thời gian, đánh dấu tự động các mốc PB mới và độ ổn định từng phiên.',
+            },
+            {
+              title: 'Phân tích điểm yếu OLL & PLL',
+              desc: 'Tự động phát hiện các case xoay chậm, nhận diện lâu và gợi ý bài Smart Drill bám sát lịch sử giải thật.',
+            },
+            {
+              title: 'Heatmap & Đường cong mệt mỏi',
+              desc: 'Xem chuỗi ngày luyện tập trong 16 tuần gần nhất và phát hiện thời điểm tốc độ bắt đầu giảm trong phiên.',
+            },
+            {
+              title: 'Chỉ số tâm lý Solo 1v1',
+              desc: 'Đo tỷ lệ thắng, phong độ khi đấu áp lực trực tiếp và so sánh thời gian thi đấu với thời gian luyện tập.',
+            },
+          ].map((card) => (
+            <div key={card.title} className="neo-card-sm p-4 space-y-1.5 opacity-90">
+              <div className="text-xs font-black text-zinc-900">{card.title}</div>
+              <p className="text-xs text-zinc-500 leading-relaxed">{card.desc}</p>
+            </div>
+          ))}
         </div>
       </div>
     );

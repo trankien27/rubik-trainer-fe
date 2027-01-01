@@ -38,7 +38,7 @@ export const WHATS_NEW_ITEMS: WhatsNewItem[] = [
       'Tự động sinh Setup ngược chính xác 100% cho mọi cặp trong 57 OLL × 21 PLL (kèm AUF ngẫu nhiên), đo thời gian Khảo sát (Inspection) + Tổng LL để chỉ ra đúng các cặp combo bạn làm chậm nhất.',
     image: '/whats-new/cfop-combo.jpg',
     steps: [
-      'Vào tab Cẩm nang → bấm nút "Combo OLL + PLL".',
+      'Mở mục Luyện tập → chọn "Luyện Combo LL" (hoặc từ Cẩm nang CFOP).',
       'Tráo khối đã giải sẵn theo chuỗi Setup ngược (chế độ Ẩn đáp án giúp luyện nhận diện như thi thật, có thể bật khối 3D kiểm tra).',
       'Bấm Space để khảo sát 15s (tự đo ms khảo sát) và giải trọn cặp OLL + PLL → xem bảng "Top Cặp Combo Chậm Nhất" bên phải và bấm "Luyện" 1 chạm.',
     ],
@@ -74,7 +74,7 @@ export const WHATS_NEW_ITEMS: WhatsNewItem[] = [
       'Mỗi ngày toàn bộ người chơi giải chung đúng 5 scramble cố định (reset 00:00 giờ VN) để đua BXH Ngày, kèm nút Share Card xuất ảnh PNG Bento Glass đẹp để khoe PB hoặc thứ hạng.',
     image: '/whats-new/daily-themes.jpg',
     steps: [
-      'Vào tab BXH → chọn mục "Daily Ao5" để giải đủ 5 lượt chung của hôm nay và gửi lên BXH Ngày.',
+      'Chọn mục "Daily Ao5" trên thanh điều hướng để giải đủ 5 lượt chung của hôm nay và gửi lên BXH Ngày.',
       'Sau mỗi lượt giải trên Timer, Daily Ao5 hoặc Solo 1v1, bấm "Share Card" để copy ảnh PNG vào clipboard hoặc tải xuống máy.',
     ],
     actionLabel: 'Thử thách Daily Ao5 hôm nay',

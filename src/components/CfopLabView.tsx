@@ -401,7 +401,7 @@ export function CfopLabView({ recentSolves, onNavigate }: CfopLabViewProps) {
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span
-                          className="w-3.5 h-3.5 rounded-sm border border-zinc-900 shrink-0"
+                          className="w-3.5 h-3.5 rounded-sm border border-zinc-400 shadow-2xs shrink-0"
                           style={{ backgroundColor: item.color.hex }}
                         />
                         {isBest && (

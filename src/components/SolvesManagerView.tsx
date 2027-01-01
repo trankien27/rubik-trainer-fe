@@ -64,6 +64,7 @@ export function SolvesManagerView({
   const [penaltyFilter, setPenaltyFilter] = useState<PenaltyFilter>('ALL');
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pendingDeleteSolve, setPendingDeleteSolve] = useState<SolveDto | null>(null);
 
   const sessionNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -183,12 +184,15 @@ export function SolvesManagerView({
     }
   };
 
-  const handleDelete = async (solve: SolveDto) => {
+  const handleDelete = (solve: SolveDto) => {
     if (busyId) return;
-    const confirmed = window.confirm(
-      `Xoá lượt giải ${formatSolveDisplay(solve.effectiveMs, solve.penalty)} (${formatDateTime(solve.createdAt)})?`
-    );
-    if (!confirmed) return;
+    setPendingDeleteSolve(solve);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteSolve || busyId) return;
+    const solve = pendingDeleteSolve;
+    setPendingDeleteSolve(null);
 
     setBusyId(solve.id);
     setAllSolves((prev) => prev.filter((s) => s.id !== solve.id));
@@ -309,6 +313,7 @@ export function SolvesManagerView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm theo scramble, tên phiên hoặc ghi chú..."
+              aria-label="Tìm theo scramble, tên phiên hoặc ghi chú"
               className="w-full pl-9 pr-3 py-2 text-xs font-semibold rounded-xl border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
             />
           </div>
@@ -316,6 +321,7 @@ export function SolvesManagerView({
           <select
             value={sessionFilter}
             onChange={(e) => setSessionFilter(e.target.value)}
+            aria-label="Lọc theo phiên giải"
             className="px-3 py-2 text-xs font-bold rounded-xl border border-zinc-300 bg-white"
           >
             <option value="ALL">Tất cả phiên ({allSessions.length})</option>
@@ -352,8 +358,39 @@ export function SolvesManagerView({
             Đang tải toàn bộ lượt giải...
           </div>
         ) : filteredAndSorted.length === 0 ? (
-          <div className="p-10 text-center text-sm font-bold text-zinc-500">
-            Chưa có lượt giải nào khớp với bộ lọc hiện tại.
+          <div className="p-10 text-center space-y-3">
+            {allSolves.length === 0 ? (
+              <>
+                <p className="text-sm font-black text-zinc-800">Chưa có lượt giải nào được ghi nhận.</p>
+                <p className="text-xs font-semibold text-zinc-500">
+                  Hãy quay lại WCA Timer để bấm giờ lượt giải đầu tiên của bạn.
+                </p>
+                <a
+                  href="/timer"
+                  className="neo-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-black"
+                  style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+                >
+                  Mở WCA Timer
+                </a>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-bold text-zinc-500">
+                  Chưa có lượt giải nào khớp với bộ lọc hiện tại.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setSessionFilter('ALL');
+                    setPenaltyFilter('ALL');
+                  }}
+                  className="neo-btn bg-white px-3.5 py-1.5 text-xs font-black"
+                >
+                  Xóa bộ lọc
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -448,9 +485,10 @@ export function SolvesManagerView({
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => void handleDelete(solve)}
-                            className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 ml-1"
+                            onClick={() => handleDelete(solve)}
+                            className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 ml-1 cursor-pointer"
                             title="Xoá lượt giải"
+                            aria-label="Xoá lượt giải"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -464,6 +502,50 @@ export function SolvesManagerView({
           </div>
         )}
       </div>
+
+      {pendingDeleteSolve && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          onClick={() => setPendingDeleteSolve(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-solve-title"
+            className="neo-card w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 id="delete-solve-title" className="text-base font-black text-zinc-900">
+                Xác nhận xoá lượt giải?
+              </h3>
+              <p className="text-xs font-semibold text-zinc-600">
+                Bạn sắp xoá lượt giải{' '}
+                <strong className="font-mono text-zinc-900">
+                  {formatSolveDisplay(pendingDeleteSolve.effectiveMs, pendingDeleteSolve.penalty)}
+                </strong>{' '}
+                ({formatDateTime(pendingDeleteSolve.createdAt)}). Thao tác này không thể hoàn tác.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteSolve(null)}
+                className="neo-btn bg-white px-3.5 py-2 text-xs text-zinc-700"
+              >
+                Huỷ
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDelete()}
+                className="neo-btn bg-red-600 text-white px-3.5 py-2 text-xs"
+              >
+                Xoá lượt giải
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

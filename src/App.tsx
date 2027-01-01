@@ -22,6 +22,8 @@ import {
   ChevronDown,
   Dumbbell,
   Layers,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import {
   api,
@@ -33,7 +35,7 @@ import { generateScramble3x3 } from './lib/cubeEngine';
 import {
   applyUiTheme,
   getCachedUiTheme,
-  isValidUiTheme,
+  normalizeUiTheme,
   type UiThemeId,
 } from './lib/themes';
 import { hasUnseenWhatsNew, markWhatsNewSeen } from './data/whatsNew';
@@ -236,6 +238,15 @@ export default function App() {
     }
   }, [route.screen]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const [scramble, setScramble] = useState(() => generateScramble3x3());
   const [sessions, setSessions] = useState<SessionDto[]>(() =>
     readCachedUser()
@@ -292,29 +303,27 @@ export default function App() {
     }
   }, []);
 
-  // Sync global UI theme on mount (fallback to cached / default Bento Glass)
+  // Apply Apple Light / Dark theme on mount
   useEffect(() => {
     applyUiTheme(activeTheme);
-    api
-      .getActiveTheme()
-      .then((res) => {
-        if (isValidUiTheme(res.theme)) {
-          setActiveTheme(res.theme);
-          applyUiTheme(res.theme);
-        }
-      })
-      .catch(() => {
-        // Offline / backend unreachable: keep cached or default Bento Glass
-      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const toggleDarkMode = useCallback(() => {
+    setActiveTheme((prev) => {
+      const next: UiThemeId = prev === 'dark' ? 'light' : 'dark';
+      applyUiTheme(next);
+      return next;
+    });
+  }, []);
+
   const handleThemeChange = useCallback(async (nextTheme: UiThemeId) => {
+    const normalized = normalizeUiTheme(nextTheme);
     const prevTheme = activeTheme;
-    setActiveTheme(nextTheme);
-    applyUiTheme(nextTheme);
+    setActiveTheme(normalized);
+    applyUiTheme(normalized);
     try {
-      await api.adminUpdateTheme(nextTheme);
+      await api.adminUpdateTheme(normalized);
     } catch (err) {
       setActiveTheme(prevTheme);
       applyUiTheme(prevTheme);
@@ -833,8 +842,34 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Sidebar Footer: User / Auth */}
+          {/* Sidebar Footer: Appearance + User / Auth */}
           <div className="pt-3 border-t border-zinc-200/70 space-y-2">
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              title={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+              aria-label={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+              className={`app-nav-pill w-full py-2 text-xs flex items-center whitespace-nowrap overflow-hidden ${
+                sidebarExpanded ? 'px-3 justify-between' : 'px-0 justify-center'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                {activeTheme === 'dark' ? (
+                  <Sun className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Moon className="w-4 h-4 shrink-0" />
+                )}
+                {sidebarExpanded && (
+                  <span>{activeTheme === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'}</span>
+                )}
+              </span>
+              {sidebarExpanded && (
+                <span className="text-[10px] font-semibold opacity-60">
+                  {activeTheme === 'dark' ? 'Dark' : 'Light'}
+                </span>
+              )}
+            </button>
+
             {user ? (
               sidebarExpanded ? (
                 <div className="flex items-center justify-between gap-2 px-1">
@@ -889,7 +924,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="neo-btn bg-white p-1.5 relative"
+            className="neo-btn bg-white min-h-[40px] min-w-[40px] p-2 flex items-center justify-center relative"
             aria-label="Mở menu tính năng"
           >
             <Menu className="w-4 h-4" />
@@ -913,6 +948,15 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            className="neo-btn bg-white min-h-[40px] min-w-[40px] p-2 flex items-center justify-center"
+            title={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+            aria-label={activeTheme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+          >
+            {activeTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
           {user ? (
             <>
               <span className="app-user-chip px-2.5 py-1 text-xs font-bold max-w-[110px] truncate">
@@ -924,8 +968,9 @@ export default function App() {
             </>
           ) : (
             <button
+              type="button"
               onClick={() => setShowAuth(true)}
-              className="neo-btn px-3 py-1.5 text-xs flex items-center gap-1"
+              className="neo-btn min-h-[40px] px-3.5 py-2 text-xs flex items-center gap-1.5"
               style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
             >
               <LogIn className="w-3.5 h-3.5" /> Đăng nhập
@@ -941,6 +986,9 @@ export default function App() {
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu tính năng"
             className="app-sidebar w-64 max-w-[82vw] h-full p-4 flex flex-col justify-between overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
@@ -950,7 +998,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="neo-btn bg-white p-1.5"
+                  aria-label="Đóng menu"
+                  className="neo-btn bg-white min-h-[40px] min-w-[40px] p-2 flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -960,7 +1009,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => go(ROUTES.timer)}
-                    className={`app-nav-pill w-full px-3 py-2 text-xs flex items-center gap-2.5 ${
+                    className={`app-nav-pill w-full px-3 py-2.5 min-h-[40px] text-xs flex items-center gap-2.5 ${
                       route.screen === 'timer' ? 'is-active' : ''
                     }`}
                   >
@@ -979,7 +1028,7 @@ export default function App() {
                         key={item.id}
                         type="button"
                         onClick={() => go(item.path)}
-                        className={`app-nav-pill w-full px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                        className={`app-nav-pill w-full px-3 py-2.5 min-h-[40px] text-xs flex items-center justify-between gap-2 ${
                           item.active ? 'is-active' : ''
                         }`}
                       >
@@ -1008,7 +1057,7 @@ export default function App() {
                           key={item.id}
                           type="button"
                           onClick={() => go(item.path)}
-                          className={`app-nav-pill w-full px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                          className={`app-nav-pill w-full px-3 py-2.5 min-h-[40px] text-xs flex items-center justify-between gap-2 ${
                             item.active ? 'is-active' : ''
                           }`}
                         >
@@ -1104,6 +1153,7 @@ export default function App() {
               user={user}
               onRequireLogin={() => setShowAuth(true)}
               initialWatchCode={route.watchCode}
+              onFocusModeChange={setFocusMode}
             />
           )}
 
@@ -1156,32 +1206,36 @@ export default function App() {
       >
         <div className={`grid gap-1.5 max-w-md mx-auto ${isAdmin ? 'grid-cols-5' : 'grid-cols-4'}`}>
           <button
+            type="button"
             onClick={() => navigate(ROUTES.timer)}
-            className={`app-nav-pill py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
+            className={`app-nav-pill min-h-[44px] py-2.5 px-1 text-[11px] flex items-center justify-center gap-1 ${
               route.screen === 'timer' ? 'is-active' : ''
             }`}
           >
             <Timer className="w-3.5 h-3.5 shrink-0" /> Timer
           </button>
           <button
+            type="button"
             onClick={() => navigate(ROUTES.solo)}
-            className={`app-nav-pill py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
+            className={`app-nav-pill min-h-[44px] py-2.5 px-1 text-[11px] flex items-center justify-center gap-1 ${
               route.screen === 'solo' ? 'is-active' : ''
             }`}
           >
             <Swords className="w-3.5 h-3.5 shrink-0" /> Solo <SoloNavBadge />
           </button>
           <button
+            type="button"
             onClick={() => navigate(ROUTES.daily)}
-            className={`app-nav-pill py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
+            className={`app-nav-pill min-h-[44px] py-2.5 px-1 text-[11px] flex items-center justify-center gap-1 ${
               route.screen === 'leaderboard' ? 'is-active' : ''
             }`}
           >
             <Trophy className="w-3.5 h-3.5 shrink-0" /> BXH
           </button>
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className={`app-nav-pill py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
+            className={`app-nav-pill min-h-[44px] py-2.5 px-1 text-[11px] flex items-center justify-center gap-1 ${
               isAnyPracticeActive ? 'is-active' : ''
             }`}
           >
@@ -1189,8 +1243,9 @@ export default function App() {
           </button>
           {isAdmin && (
             <button
+              type="button"
               onClick={() => navigate(ROUTES.admin)}
-              className={`app-nav-pill py-2 px-1 text-[11px] flex items-center justify-center gap-1 ${
+              className={`app-nav-pill min-h-[44px] py-2.5 px-1 text-[11px] flex items-center justify-center gap-1 ${
                 route.screen === 'admin' ? 'is-active' : ''
               }`}
             >

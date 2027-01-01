@@ -341,6 +341,7 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
             onClick={() => setSoundEnabled((v) => !v)}
             className="neo-btn bg-white px-3 py-2 text-xs flex items-center gap-1.5"
             title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
+            aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
           >
             {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
@@ -502,15 +503,7 @@ export function DailyOllPllView({ user }: DailyOllPllViewProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={handleRerollPair}
-              className="neo-btn bg-white px-4 py-2.5 text-xs font-black flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Đổi cả cặp
-            </button>
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             <button
               type="button"
               onClick={() => setStep('learn')}

@@ -91,9 +91,10 @@ function loadHistory(): LocalMatchHistoryItem[] {
 
 interface LocalSoloViewProps {
   user: UserDto | null;
+  onFocusModeChange?: (focused: boolean) => void;
 }
 
-export function LocalSoloView({ user }: LocalSoloViewProps) {
+export function LocalSoloView({ user, onFocusModeChange }: LocalSoloViewProps) {
   // Setup state
   const [p1Name, setP1Name] = useState(() => user?.displayName || 'Người chơi 1');
   const [p2Name, setP2Name] = useState('Người chơi 2');
@@ -118,6 +119,13 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
   const [matchWinner, setMatchWinner] = useState<'p1' | 'p2' | 'draw' | null>(null);
   const [show2DCube, setShow2DCube] = useState(false);
   const [history, setHistory] = useState<LocalMatchHistoryItem[]>(loadHistory);
+
+  useEffect(() => {
+    onFocusModeChange?.(matchActive && !matchFinished);
+    return () => {
+      onFocusModeChange?.(false);
+    };
+  }, [matchActive, matchFinished, onFocusModeChange]);
 
   const keyPreset = useMemo(
     () => KEY_PRESETS.find((k) => k.id === keyPresetId) ?? KEY_PRESETS[0],
@@ -404,11 +412,16 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
               className="p-3.5 rounded-xl space-y-1.5"
               style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
             >
-              <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
+              <label
+                htmlFor="local-p1-name"
+                className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider"
+                style={{ color: 'var(--rt-text-muted)' }}
+              >
                 <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
                 Người chơi 1 (Bên trái)
               </label>
               <input
+                id="local-p1-name"
                 value={p1Name}
                 onChange={(e) => setP1Name(e.target.value)}
                 placeholder="Tên người chơi 1"
@@ -421,11 +434,16 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
               className="p-3.5 rounded-xl space-y-1.5"
               style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)' }}
             >
-              <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
+              <label
+                htmlFor="local-p2-name"
+                className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider"
+                style={{ color: 'var(--rt-text-muted)' }}
+              >
                 <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
                 Người chơi 2 (Bên phải)
               </label>
               <input
+                id="local-p2-name"
                 value={p2Name}
                 onChange={(e) => setP2Name(e.target.value)}
                 placeholder="Tên người chơi 2"
@@ -694,7 +712,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
   const p2Ao5Summary = isAo5 ? evaluateWcaAverage(rounds.map((r) => r.p2EffectiveMs), avgTargetCount) : null;
 
   return (
-    <div className="space-y-3 md:space-y-4">
+    <div className="space-y-3 md:space-y-4 pt-1 scroll-mt-20">
       {/* Top Scoreboard Bar */}
       <div className="neo-card p-3 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 flex-wrap">
@@ -873,6 +891,9 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
             {/* Player 1 Panel */}
             <div
+              role="button"
+              tabIndex={0}
+              aria-label={`Khu vực bấm đồng hồ ${safeP1Name}`}
               onPointerDown={(e) => {
                 if ((e.target as HTMLElement).closest('button')) return;
                 pressDown('p1');
@@ -891,7 +912,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                 <span className="font-black text-xs md:text-sm uppercase truncate">
                   P1 • {safeP1Name}
                 </span>
-                <span className="px-2 py-0.5 rounded-lg bg-white border-2 border-zinc-900 font-mono text-[11px] font-black shrink-0">
+                <span className="hidden md:inline-block px-2 py-0.5 rounded-lg bg-white border-2 border-zinc-900 font-mono text-[11px] font-black shrink-0">
                   {isTurnBased ? 'Space' : keyPreset.p1Label}
                 </span>
               </div>
@@ -942,6 +963,10 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
 
             {/* Player 2 Panel */}
             <div
+              role="button"
+              tabIndex={p2WaitingTurn ? -1 : 0}
+              aria-disabled={p2WaitingTurn}
+              aria-label={`Khu vực bấm đồng hồ ${safeP2Name}`}
               onPointerDown={(e) => {
                 if ((e.target as HTMLElement).closest('button') || p2WaitingTurn) return;
                 pressDown('p2');
@@ -962,7 +987,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                 <span className="font-black text-xs md:text-sm uppercase truncate">
                   P2 • {safeP2Name}
                 </span>
-                <span className="px-2 py-0.5 rounded-lg bg-white border-2 border-zinc-900 font-mono text-[11px] font-black shrink-0">
+                <span className="hidden md:inline-block px-2 py-0.5 rounded-lg bg-white border-2 border-zinc-900 font-mono text-[11px] font-black shrink-0">
                   {isTurnBased ? 'Space' : keyPreset.p2Label}
                 </span>
               </div>

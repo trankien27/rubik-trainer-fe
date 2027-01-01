@@ -141,8 +141,8 @@ export function Cube3DPreview({
         )}
       </div>
 
-      {/* Custom Neo-Brutalist Playback Bar */}
-      <div className="rounded-xl bg-zinc-50 border-2 border-zinc-900 p-2.5 space-y-2">
+      {/* Apple Monochrome Playback Bar */}
+      <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-2.5 space-y-2">
         <input
           type="range"
           min={0}
@@ -150,16 +150,16 @@ export function Cube3DPreview({
           value={Math.round(progress * 1000)}
           onChange={(e) => ctrlRef.current?.scrubToRatio(Number(e.target.value) / 1000)}
           aria-label="Tiến độ mô phỏng 3D"
-          className="w-full h-2 accent-[#3b82f6] cursor-pointer"
+          className="w-full h-1.5 accent-zinc-900 cursor-pointer"
         />
 
-        <div className="flex items-center justify-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
           <button
             type="button"
             onClick={() => ctrlRef.current?.jumpToStart()}
             aria-label="Về đầu"
             title="Về đầu"
-            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+            className="neo-btn bg-white px-2 py-1.5 text-zinc-900"
           >
             <SkipBack className="w-4 h-4" />
           </button>
@@ -168,7 +168,7 @@ export function Cube3DPreview({
             onClick={() => ctrlRef.current?.stepBack()}
             aria-label="Lùi 1 bước"
             title="Lùi 1 bước"
-            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+            className="neo-btn bg-white px-2 py-1.5 text-zinc-900"
           >
             <StepBack className="w-4 h-4" />
           </button>
@@ -177,7 +177,7 @@ export function Cube3DPreview({
             onClick={() => ctrlRef.current?.togglePlay()}
             aria-label={isPlaying ? 'Tạm dừng' : 'Phát'}
             title={isPlaying ? 'Tạm dừng' : 'Phát'}
-            className="neo-btn bg-[#22c55e] text-zinc-900 px-4 py-1.5 text-xs flex items-center gap-1.5"
+            className="neo-btn bg-zinc-900 text-white px-3 py-1.5 text-xs flex items-center gap-1"
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             <span>{isPlaying ? 'Tạm dừng' : 'Phát'}</span>
@@ -187,7 +187,7 @@ export function Cube3DPreview({
             onClick={() => ctrlRef.current?.stepForward()}
             aria-label="Tiến 1 bước"
             title="Tiến 1 bước"
-            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+            className="neo-btn bg-white px-2 py-1.5 text-zinc-900"
           >
             <StepForward className="w-4 h-4" />
           </button>
@@ -196,7 +196,7 @@ export function Cube3DPreview({
             onClick={() => ctrlRef.current?.jumpToEnd()}
             aria-label="Đến cuối"
             title="Đến cuối"
-            className="neo-btn bg-white px-2.5 py-1.5 text-zinc-900"
+            className="neo-btn bg-white px-2 py-1.5 text-zinc-900"
           >
             <SkipForward className="w-4 h-4" />
           </button>
@@ -204,18 +204,18 @@ export function Cube3DPreview({
       </div>
 
       {/* Speed + Stickering + Reset angle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-black">
-        <div className="flex items-center gap-1">
-          <span className="text-zinc-600 mr-0.5">Tốc độ:</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-zinc-500 mr-0.5 whitespace-nowrap">Tốc độ:</span>
           {SPEED_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
               onClick={() => setTempo(opt.value)}
-              className={`px-2 py-1 rounded-md border-2 border-zinc-900 cursor-pointer transition-colors ${
+              className={`px-2 py-1 rounded-md border cursor-pointer transition-colors ${
                 tempo === opt.value
-                  ? 'bg-[#facc15] text-zinc-900'
-                  : 'bg-white text-zinc-700 hover:bg-zinc-100'
+                  ? 'bg-zinc-900 text-white border-zinc-900'
+                  : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-100'
               }`}
             >
               {opt.label}
@@ -227,8 +227,10 @@ export function Cube3DPreview({
           <button
             type="button"
             onClick={() => setFullColor((v) => !v)}
-            className={`px-2 py-1 rounded-md border-2 border-zinc-900 cursor-pointer transition-colors ${
-              fullColor ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-800 hover:bg-zinc-100'
+            className={`px-2 py-1 rounded-md border cursor-pointer transition-colors ${
+              fullColor
+                ? 'bg-zinc-900 text-white border-zinc-900'
+                : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-100'
             }`}
             title="Chuyển giữa chế độ tô màu theo nhóm CFOP và đầy đủ 6 mặt"
           >
@@ -238,7 +240,7 @@ export function Cube3DPreview({
           <button
             type="button"
             onClick={() => ctrlRef.current?.resetCamera()}
-            className="px-2 py-1 rounded-md border-2 border-zinc-900 bg-white text-zinc-800 hover:bg-zinc-100 flex items-center gap-1 cursor-pointer"
+            className="px-2 py-1 rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 flex items-center gap-1 cursor-pointer"
             title="Đặt lại góc nhìn 3D"
           >
             <RotateCcw className="w-3 h-3" /> Góc nhìn

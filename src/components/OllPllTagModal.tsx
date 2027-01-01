@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Search, Sparkles, X } from 'lucide-react';
 import { ALL_OLL_CASES, ALL_PLL_CASES, OLL_BY_ID, PLL_BY_ID } from '../lib/llComboUtils';
 import { formatSolveDisplay } from '../lib/cubeEngine';
@@ -16,6 +16,14 @@ export function OllPllTagModal({ solve, onClose, onSave }: OllPllTagModalProps) 
   const [selectedPll, setSelectedPll] = useState<string>(solve.pllCaseId ?? '');
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const list = useMemo(() => {
     const src = step === 'oll' ? ALL_OLL_CASES : ALL_PLL_CASES;
@@ -49,6 +57,9 @@ export function OllPllTagModal({ solve, onClose, onSave }: OllPllTagModalProps) 
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Gắn nhanh OLL và PLL"
         className="neo-card w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -66,7 +77,7 @@ export function OllPllTagModal({ solve, onClose, onSave }: OllPllTagModalProps) 
               Scramble: {solve.scramble}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="neo-btn bg-white p-1.5">
+          <button type="button" onClick={onClose} aria-label="Đóng" className="neo-btn bg-white p-2">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -95,12 +106,13 @@ export function OllPllTagModal({ solve, onClose, onSave }: OllPllTagModalProps) 
           </div>
 
           <div className="relative flex-1 min-w-[160px] max-w-xs">
-            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Tìm nhanh ${step.toUpperCase()}...`}
-              className="neo-input w-full text-xs pl-8 py-1.5"
+              aria-label={`Tìm nhanh ${step.toUpperCase()}`}
+              className="neo-input w-full text-xs pl-9 py-1.5"
             />
           </div>
         </div>

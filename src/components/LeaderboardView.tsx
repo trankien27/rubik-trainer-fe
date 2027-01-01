@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Trophy, Medal, User as UserIcon, Globe, Swords } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Trophy, Medal, User as UserIcon, Globe, Swords, RotateCcw } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatMs } from '../lib/cubeEngine';
 import { DailyChallengeView } from './DailyChallengeView';
@@ -37,6 +37,9 @@ export function LeaderboardView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [reloadKey, setReloadKey] = useState(0);
+  const handleRetry = useCallback(() => setReloadKey((k) => k + 1), []);
+
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -50,8 +53,10 @@ export function LeaderboardView({
           const data = await api.getPersonalLeaderboard();
           if (!cancelled) setPersonalData(data);
         }
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Không thể tải BXH.');
+      } catch {
+        if (!cancelled) {
+          setError('Không thể tải dữ liệu bảng xếp hạng từ máy chủ. Vui lòng thử lại.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -60,7 +65,7 @@ export function LeaderboardView({
     return () => {
       cancelled = true;
     };
-  }, [scope, metric, user]);
+  }, [scope, metric, user, reloadKey]);
 
   const personalEntries =
     personalTab === 'single'
@@ -123,21 +128,31 @@ export function LeaderboardView({
       </div>
 
       {error && (
-        <div className="neo-card p-4 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">
-          {error} (Hãy chắc chắn Backend API và PostgreSQL đã chạy)
+        <div className="neo-card p-4 bg-[#fee2e2] text-xs font-bold text-[#991b1b] flex flex-wrap items-center justify-between gap-2">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="neo-btn bg-white text-zinc-900 px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Thử lại
+          </button>
         </div>
       )}
 
       {scope === 'global' ? (
         <div className="space-y-4">
           {/* Metric Filter */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 rounded-xl bg-zinc-500/8 gap-1">
             {(['ao5', 'ao12', 'single'] as const).map((m) => (
               <button
                 key={m}
+                type="button"
                 onClick={() => setMetric(m)}
-                className={`neo-btn px-4 py-2 text-xs uppercase ${
-                  metric === m ? 'bg-[#ef4444] text-white' : 'bg-white text-zinc-900'
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  metric === m
+                    ? 'bg-zinc-900 text-white shadow-xs'
+                    : 'text-zinc-600 hover:bg-white/60'
                 }`}
               >
                 {m === 'ao5' ? 'Top Ao5' : m === 'ao12' ? 'Top Ao12' : 'Top Single'}
@@ -148,7 +163,7 @@ export function LeaderboardView({
           <div className="neo-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#fef08a] border-b-2 border-zinc-900 font-black uppercase">
+                <thead className="bg-zinc-50 border-b border-zinc-200 font-semibold text-zinc-500 uppercase tracking-wider text-[11px]">
                   <tr>
                     <th className="px-4 py-3 w-16">Hạng</th>
                     <th className="px-4 py-3">Cuber</th>
@@ -159,11 +174,17 @@ export function LeaderboardView({
                     <th className="px-4 py-3">Solo Wins</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y-2 divide-zinc-200 font-bold">
+                <tbody className="divide-y divide-zinc-200 font-semibold">
                   {loading ? (
                     <tr>
                       <td colSpan={5} className="px-4 py-8 text-center text-zinc-500">
                         Đang tải bảng xếp hạng...
+                      </td>
+                    </tr>
+                  ) : error ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-zinc-500">
+                        Không thể hiển thị bảng xếp hạng lúc này. Hãy bấm <strong>Thử lại</strong> ở trên.
                       </td>
                     </tr>
                   ) : globalRows.length === 0 ? (

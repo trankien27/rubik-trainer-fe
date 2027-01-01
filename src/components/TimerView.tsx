@@ -163,18 +163,24 @@ export function TimerView({
   const [rankMetric, setRankMetric] = useState<'solves' | 'ao5' | 'ao12' | 'single'>('solves');
   const [rankEntries, setRankEntries] = useState<GlobalLeaderboardEntryDto[]>([]);
   const [rankLoading, setRankLoading] = useState(false);
+  const [rankError, setRankError] = useState<string | null>(null);
+  const [rankReloadKey, setRankReloadKey] = useState(0);
 
   useEffect(() => {
     if (rightPanelTab !== 'ranking') return;
     let cancelled = false;
     setRankLoading(true);
+    setRankError(null);
     api
       .getGlobalLeaderboard(rankMetric, '333', 20)
       .then((rows) => {
         if (!cancelled) setRankEntries(rows);
       })
       .catch(() => {
-        if (!cancelled) setRankEntries([]);
+        if (!cancelled) {
+          setRankEntries([]);
+          setRankError('Không thể tải bảng xếp hạng lúc này.');
+        }
       })
       .finally(() => {
         if (!cancelled) setRankLoading(false);
@@ -182,7 +188,7 @@ export function TimerView({
     return () => {
       cancelled = true;
     };
-  }, [rightPanelTab, rankMetric, solves.length]);
+  }, [rightPanelTab, rankMetric, solves.length, rankReloadKey]);
   const [showMobileCube, setShowMobileCube] = useState(false);
   const [lastSplitsMs, setLastSplitsMs] = useState<number[] | null>(null);
   const [pbBanner, setPbBanner] = useState<string | null>(null);
@@ -452,18 +458,20 @@ export function TimerView({
           <button
             type="button"
             onClick={() => setShowMobileCube(true)}
-            className="lg:hidden neo-btn bg-white px-2 py-1.5 text-xs flex items-center gap-1"
+            className="lg:hidden neo-btn bg-white min-h-[38px] min-w-[38px] px-2.5 py-2 text-xs flex items-center justify-center gap-1"
             title="Xem mô phỏng Scramble"
+            aria-label="Xem mô phỏng Scramble"
           >
-            <Grid2x2 className="w-3.5 h-3.5" />
+            <Grid2x2 className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={onNewScramble}
-            className="neo-btn bg-white px-2.5 py-1.5 text-xs flex items-center gap-1.5"
+            className="neo-btn bg-white min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 px-2.5 py-2 sm:py-1.5 text-xs flex items-center justify-center gap-1.5"
             title="Tráo mới"
+            aria-label="Tráo mới"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">Tráo mới</span>
           </button>
         </div>
@@ -472,17 +480,9 @@ export function TimerView({
       {/* Main Clean 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
         {/* LEFT (8 cols): Clean Timer Stage + Compact 4-Stat Strip */}
-        <div className="lg:col-span-8 space-y-3">
+        <div className="lg:col-span-8 space-y-3 min-w-0">
           <div
-            onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('button, [data-settings-popover]')) return;
-              handlePressDown();
-            }}
-            onPointerUp={(e) => {
-              if ((e.target as HTMLElement).closest('button, [data-settings-popover]')) return;
-              handlePressUp();
-            }}
-            className={`neo-card p-5 sm:p-7 md:p-9 flex flex-col items-center justify-between min-h-[310px] md:min-h-[380px] select-none touch-none cursor-pointer relative ${
+            className={`neo-card p-5 sm:p-7 md:p-9 flex flex-col items-center justify-between min-h-[310px] md:min-h-[380px] select-none relative ${
               pbBanner ? 'rt-pb-celebrate ring-2 ring-emerald-400' : ''
             }`}
           >
@@ -523,10 +523,12 @@ export function TimerView({
                 <button
                   type="button"
                   onClick={() => setSettingsOpen((v) => !v)}
-                  className={`neo-btn px-2.5 py-1.5 text-xs flex items-center gap-1.5 ${
+                  className={`neo-btn min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 px-2.5 py-1.5 text-xs flex items-center justify-center gap-1.5 ${
                     settingsOpen ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
                   }`}
                   title="Cài đặt đồng hồ"
+                  aria-label="Cài đặt đồng hồ"
+                  aria-expanded={settingsOpen}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Cài đặt</span>
@@ -542,7 +544,8 @@ export function TimerView({
                       <button
                         type="button"
                         onClick={() => setSettingsOpen(false)}
-                        className="p-1 rounded-lg hover:bg-zinc-200/60 cursor-pointer"
+                        aria-label="Đóng cài đặt"
+                        className="p-1.5 rounded-lg hover:bg-zinc-200/60 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -556,6 +559,7 @@ export function TimerView({
                       <button
                         type="button"
                         role="switch"
+                        aria-label="Bật tắt Inspection 15 giây"
                         aria-checked={inspectionEnabled}
                         onClick={() => setInspectionEnabled((v) => !v)}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
@@ -578,6 +582,7 @@ export function TimerView({
                       <button
                         type="button"
                         role="switch"
+                        aria-label="Bật tắt Tách CFOP 4 Pha"
                         aria-checked={cfopSplitEnabled}
                         onClick={() => setCfopSplitEnabled((v) => !v)}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
@@ -600,6 +605,7 @@ export function TimerView({
                       <button
                         type="button"
                         role="switch"
+                        aria-label="Bật tắt Ẩn giờ khi giải"
                         aria-checked={hideTimeWhileSolving}
                         onClick={toggleHideTime}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
@@ -627,6 +633,7 @@ export function TimerView({
                       <button
                         type="button"
                         role="switch"
+                        aria-label="Bật tắt Âm báo"
                         aria-checked={soundEnabled}
                         onClick={() => setSoundEnabled((v) => !v)}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
@@ -686,7 +693,14 @@ export function TimerView({
             )}
 
             {/* Big Centered Readout */}
-            <div className="py-6 md:py-10 text-center flex-1 flex flex-col items-center justify-center w-full">
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Khu vực bấm đồng hồ Rubik"
+              onPointerDown={() => handlePressDown()}
+              onPointerUp={() => handlePressUp()}
+              className="py-6 md:py-10 text-center flex-1 flex flex-col items-center justify-center w-full touch-none cursor-pointer focus:outline-none"
+            >
               {cfopSplitEnabled && phase === 'RUNNING' && (
                 <div className="mb-3 flex items-center gap-1.5">
                   {CFOP_PHASE_META.map((p, idx) => {
@@ -836,7 +850,7 @@ export function TimerView({
                 </>
               ) : (
                 <span className="text-xs font-semibold text-zinc-500">
-                  Bấm Space để bắt đầu lượt giải đầu tiên
+                  Chạm hoặc bấm Space để bắt đầu lượt giải đầu tiên
                 </span>
               )}
             </div>
@@ -951,7 +965,7 @@ export function TimerView({
               <button
                 type="button"
                 onClick={() => setRightPanelTab('ranking')}
-                className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs sm:text-[11px] font-bold transition-colors cursor-pointer ${
                   rightPanelTab === 'ranking'
                     ? 'bg-zinc-900 text-white'
                     : 'text-zinc-500 hover:bg-zinc-500/10'
@@ -962,7 +976,7 @@ export function TimerView({
               <button
                 type="button"
                 onClick={() => setRightPanelTab('history')}
-                className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs sm:text-[11px] font-bold transition-colors cursor-pointer ${
                   rightPanelTab === 'history'
                     ? 'bg-zinc-900 text-white'
                     : 'text-zinc-500 hover:bg-zinc-500/10'
@@ -990,7 +1004,7 @@ export function TimerView({
                       key={tab.id}
                       type="button"
                       onClick={() => setRankMetric(tab.id)}
-                      className={`py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                      className={`py-2 sm:py-1.5 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
                         active
                           ? 'bg-white text-zinc-900 shadow-xs'
                           : 'text-zinc-500 hover:text-zinc-800'
@@ -1020,6 +1034,17 @@ export function TimerView({
                 {rankLoading && rankEntries.length === 0 ? (
                   <div className="py-14 text-center text-xs font-semibold text-zinc-400">
                     Đang tải bảng xếp hạng...
+                  </div>
+                ) : rankError ? (
+                  <div className="py-12 px-3 text-center space-y-2.5">
+                    <p className="text-xs font-semibold text-zinc-500">{rankError}</p>
+                    <button
+                      type="button"
+                      onClick={() => setRankReloadKey((k) => k + 1)}
+                      className="neo-btn bg-white px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Thử lại
+                    </button>
                   </div>
                 ) : rankEntries.length === 0 ? (
                   <div className="py-14 text-center text-xs font-semibold text-zinc-500">
@@ -1194,12 +1219,12 @@ export function TimerView({
 
       {/* BOTTOM FULL-VIEWPORT ROW: Progress Chart + Time Distribution & Daily Ao5 + 2D/3D Cube */}
       <div
-        className={`grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch transition-opacity duration-200 ${
+        className={`grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start transition-opacity duration-200 ${
           isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
         {/* 1. Progress Trend Chart (5 cols) */}
-        <div className="lg:col-span-5 neo-card p-4 flex flex-col justify-between gap-2">
+        <div className="lg:col-span-5 neo-card p-4 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-black flex items-center gap-1.5">
               <TrendingUp className="w-3.5 h-3.5 text-zinc-500" />
@@ -1235,7 +1260,7 @@ export function TimerView({
         </div>
 
         {/* 2. Sub-X Time Distribution + Daily Ao5 Quick Card (4 cols) */}
-        <div className="lg:col-span-4 neo-card p-4 flex flex-col justify-between gap-3.5">
+        <div className="lg:col-span-4 neo-card p-4 flex flex-col justify-between gap-3.5 min-w-0">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black">Phân bố ngưỡng thời gian</span>
@@ -1276,7 +1301,7 @@ export function TimerView({
                 <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--rt-accent)' }} />
                 Daily Ao5 hôm nay
               </div>
-              <p className="text-[11px] text-zinc-500 truncate mt-0.5">
+              <p className="text-[11px] text-zinc-500 leading-snug mt-0.5">
                 5 scramble chung toàn server • Đua BXH Ngày
               </p>
             </div>
@@ -1294,7 +1319,7 @@ export function TimerView({
         </div>
 
         {/* 3. Always-Visible 2D / 3D Scramble Preview (3 cols) */}
-        <div className="hidden lg:flex lg:col-span-3 neo-card p-4 flex-col justify-between gap-2">
+        <div className="hidden lg:flex lg:col-span-3 neo-card p-4 flex-col justify-between gap-2 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-black flex items-center gap-1.5">
               <Box className="w-3.5 h-3.5 text-zinc-500" />
@@ -1361,7 +1386,8 @@ export function TimerView({
               <button
                 type="button"
                 onClick={() => setShowMobileCube(false)}
-                className="neo-btn bg-white p-1"
+                aria-label="Đóng"
+                className="neo-btn bg-white p-1.5"
               >
                 <X className="w-4 h-4" />
               </button>

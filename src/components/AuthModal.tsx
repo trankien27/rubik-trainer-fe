@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, LogIn, UserPlus, Shield, User as UserIcon, ArrowRight } from 'lucide-react';
 import { api, setAuthTokens } from '../lib/api';
 import { USER_ROLE, type AuthResponse, type UserDto } from '../types/api';
@@ -21,9 +21,38 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [pendingAdminAuth, setPendingAdminAuth] = useState<AuthResponse | null>(null);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (mode === 'login') {
+      if (!emailOrUsername.trim()) {
+        setError('Vui lòng nhập Email hoặc Username.');
+        return;
+      }
+    } else {
+      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        setError('Vui lòng nhập địa chỉ Email hợp lệ.');
+        return;
+      }
+      if (!username.trim()) {
+        setError('Vui lòng nhập Username.');
+        return;
+      }
+    }
+    if (password.length < 6) {
+      setError('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
+
     setLoading(true);
     try {
       const res =
@@ -54,11 +83,21 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-      <div className="neo-card w-full max-w-md p-6 relative">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        className="neo-card w-full max-w-md p-6 relative"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
+          type="button"
           onClick={onClose}
-          className="neo-btn bg-white p-1.5 absolute right-4 top-4"
+          className="neo-btn bg-white p-2 absolute right-4 top-4"
           aria-label="Đóng"
         >
           <X className="w-4 h-4" />
@@ -136,22 +175,26 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-2 mb-4">
+            <div className="flex items-center gap-2.5 mb-4 pr-8">
               <div
-                className="w-4 h-4 rounded-sm"
-                style={{ backgroundColor: 'var(--rt-accent)' }}
-              />
-              <h2 className="text-xl font-black tracking-tight">
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+              >
+                {mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+              </div>
+              <h2 id="auth-modal-title" className="text-xl font-black tracking-tight">
                 {mode === 'login' ? 'Đăng nhập RubikTrainer' : 'Tạo tài khoản Cuber'}
               </h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 mb-5">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-500/10 mb-5">
               <button
                 type="button"
                 onClick={() => { setMode('login'); setError(null); }}
-                className={`neo-btn py-2 text-sm flex items-center justify-center gap-1.5 ${
-                  mode === 'login' ? 'bg-[#3b82f6] text-white' : 'bg-white text-zinc-900'
+                className={`py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  mode === 'login'
+                    ? 'bg-zinc-900 text-white shadow-xs'
+                    : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 <LogIn className="w-4 h-4" /> Đăng nhập
@@ -159,8 +202,10 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
               <button
                 type="button"
                 onClick={() => { setMode('register'); setError(null); }}
-                className={`neo-btn py-2 text-sm flex items-center justify-center gap-1.5 ${
-                  mode === 'register' ? 'bg-[#22c55e] text-zinc-900' : 'bg-white text-zinc-900'
+                className={`py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  mode === 'register'
+                    ? 'bg-zinc-900 text-white shadow-xs'
+                    : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 <UserPlus className="w-4 h-4" /> Đăng ký
@@ -168,16 +213,22 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
             </div>
 
             {error && (
-              <div className="mb-4 p-3 rounded-xl bg-[#fee2e2] border border-red-300 text-xs font-bold text-[#991b1b]">
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-xl bg-[#fee2e2] border border-red-300 text-xs font-bold text-[#991b1b]"
+              >
                 {error}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3">
+            <form onSubmit={handleSubmit} noValidate className="space-y-3">
               {mode === 'login' ? (
                 <div>
-                  <label className="block text-xs font-extrabold mb-1">Email hoặc Username</label>
+                  <label htmlFor="auth-email-username" className="block text-xs font-extrabold mb-1">
+                    Email hoặc Username
+                  </label>
                   <input
+                    id="auth-email-username"
                     type="text"
                     required
                     value={emailOrUsername}
@@ -189,8 +240,11 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
               ) : (
                 <>
                   <div>
-                    <label className="block text-xs font-extrabold mb-1">Email</label>
+                    <label htmlFor="auth-email" className="block text-xs font-extrabold mb-1">
+                      Email
+                    </label>
                     <input
+                      id="auth-email"
                       type="email"
                       required
                       value={email}
@@ -201,8 +255,11 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-xs font-extrabold mb-1">Username</label>
+                      <label htmlFor="auth-username" className="block text-xs font-extrabold mb-1">
+                        Username
+                      </label>
                       <input
+                        id="auth-username"
                         type="text"
                         required
                         value={username}
@@ -212,8 +269,11 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-extrabold mb-1">Tên hiển thị</label>
+                      <label htmlFor="auth-display-name" className="block text-xs font-extrabold mb-1">
+                        Tên hiển thị
+                      </label>
                       <input
+                        id="auth-display-name"
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
@@ -226,8 +286,11 @@ export function AuthModal({ onClose, onSuccess }: AuthModalProps) {
               )}
 
               <div>
-                <label className="block text-xs font-extrabold mb-1">Mật khẩu</label>
+                <label htmlFor="auth-password" className="block text-xs font-extrabold mb-1">
+                  Mật khẩu
+                </label>
                 <input
+                  id="auth-password"
                   type="password"
                   required
                   minLength={6}

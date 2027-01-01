@@ -357,9 +357,12 @@ export function CfopSplitTimerView() {
 
       {/* Interactive Split Timer Pad */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Khu vực bấm đồng hồ đo 4 pha CFOP"
         onPointerDown={handlePressDown}
         onPointerUp={handlePressUp}
-        className="neo-card p-8 text-center select-none touch-none cursor-pointer relative"
+        className="neo-card p-8 text-center select-none touch-none cursor-pointer relative focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
       >
         {isRunning && (
           <div
@@ -410,8 +413,8 @@ export function CfopSplitTimerView() {
                 ? `Xong ${activePhase.label} → bấm Space hoặc chạm khung để sang ${CFOP_PHASES[phaseIdx + 1].label} (Esc để hủy)`
                 : 'Xong PLL → bấm Space hoặc chạm khung để DỪNG & LƯU'
               : inspectionEnabled
-                ? 'Bấm Space để bắt đầu 15s xem đề · Giữ Space 0.3s để bắt đầu đo 4 pha'
-                : 'Giữ Space (hoặc chạm giữ 0.3s) → thả để đo Cross → chạm từng pha F2L · OLL · PLL'}
+                ? 'Bấm Space (hoặc chạm) để xem đề 15s · Giữ 0.3s để chạy · Khi đang giải bấm Space hoặc chạm khung sau mỗi pha Cross → F2L → OLL → PLL'
+                : 'Giữ Space (hoặc chạm giữ 0.3s) → thả để đo Cross → bấm Space hoặc chạm từng pha F2L · OLL · PLL'}
         </p>
 
         {(isRunning || phase === 'INSPECTING') && (

@@ -87,8 +87,8 @@ export function DailyChallengeView({ user, onRequireLogin }: DailyChallengeViewP
           setSolves(saved);
         }
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải thử thách Daily Ao5.');
+    } catch {
+      setError('Không thể kết nối đến máy chủ để tải thử thách Daily Ao5. Vui lòng thử lại sau.');
     } finally {
       setLoading(false);
     }
@@ -196,8 +196,36 @@ export function DailyChallengeView({ user, onRequireLogin }: DailyChallengeViewP
 
   return (
     <div className="space-y-4">
-      {error && (
-        <div className="neo-card p-3 bg-[#fee2e2] text-xs font-bold text-[#991b1b]">{error}</div>
+      {!state && error && (
+        <div className="neo-card p-6 sm:p-8 text-center space-y-3">
+          <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-red-100 text-red-600 mx-auto">
+            <Calendar className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-black text-zinc-900">Thử thách Daily Ao5 tạm gián đoạn</h2>
+            <p className="text-xs font-semibold text-zinc-500 max-w-md mx-auto">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadDaily()}
+            className="neo-btn bg-zinc-900 text-white px-4 py-2 text-xs inline-flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Thử lại
+          </button>
+        </div>
+      )}
+
+      {state && error && (
+        <div className="neo-card p-3 bg-[#fee2e2] text-xs font-bold text-[#991b1b] flex items-center justify-between gap-2">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadDaily()}
+            className="neo-btn bg-white text-zinc-900 px-3 py-1 text-[11px] shrink-0"
+          >
+            Thử lại
+          </button>
+        </div>
       )}
 
       {state && (

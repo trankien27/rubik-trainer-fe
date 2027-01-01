@@ -19,7 +19,7 @@ interface UseWcaTimerOptions {
 }
 
 const HOLD_DELAY_MS = 300;
-const POST_STOP_LOCK_MS = 400;
+const POST_STOP_LOCK_MS = 550;
 const SPLIT_DEBOUNCE_MS = 160;
 
 export function useWcaTimer({
@@ -39,6 +39,7 @@ export function useWcaTimer({
   const phaseRef = useRef<TimerPhase>('IDLE');
   const startTimeRef = useRef<number>(0);
   const lastStopTimeRef = useRef<number>(0);
+  const awaitingReleaseAfterStopRef = useRef<boolean>(false);
   const lastSplitTimeRef = useRef<number>(0);
   const splitMarksRef = useRef<number[]>([]);
   const holdTimerRef = useRef<number | null>(null);
@@ -127,6 +128,7 @@ export function useWcaTimer({
       setSplitMarksMs(finalSplits);
     }
     lastStopTimeRef.current = performance.now();
+    awaitingReleaseAfterStopRef.current = true;
     if (soundEnabled) playBeep(520, 80, 1);
     updatePhase('IDLE');
     onFinish(finalMs, inspectionPenaltyRef.current, finalSplits, inspectionUsedMsRef.current);
@@ -177,6 +179,7 @@ export function useWcaTimer({
       return;
     }
 
+    if (awaitingReleaseAfterStopRef.current) return;
     if (now - lastStopTimeRef.current < POST_STOP_LOCK_MS) return;
 
     if (phaseRef.current === 'IDLE') {
@@ -207,6 +210,11 @@ export function useWcaTimer({
 
   const handlePressUp = useCallback(() => {
     if (disabled) return;
+
+    if (awaitingReleaseAfterStopRef.current) {
+      awaitingReleaseAfterStopRef.current = false;
+      return;
+    }
 
     if (phaseRef.current === 'HOLDING') {
       clearHold();
@@ -264,6 +272,10 @@ export function useWcaTimer({
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (disabled || isTypingTarget(e.target)) return;
+      if (awaitingReleaseAfterStopRef.current) {
+        awaitingReleaseAfterStopRef.current = false;
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         handlePressUp();

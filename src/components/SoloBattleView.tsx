@@ -54,6 +54,7 @@ interface SoloBattleViewProps {
   user: UserDto | null;
   onRequireLogin: () => void;
   initialWatchCode?: string | null;
+  onFocusModeChange?: (focused: boolean) => void;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -73,7 +74,12 @@ function extractHubError(err: unknown, fallback: string): string {
   return err.message;
 }
 
-export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloBattleViewProps) {
+export function SoloBattleView({
+  user,
+  onRequireLogin,
+  initialWatchCode,
+  onFocusModeChange,
+}: SoloBattleViewProps) {
   const {
     connection,
     connectionState,
@@ -979,7 +985,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     return (
       <div className="space-y-4">
         {modeSwitcher}
-        <LocalSoloView user={user} />
+        <LocalSoloView user={user} onFocusModeChange={onFocusModeChange} />
       </div>
     );
   }
@@ -989,14 +995,22 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
       <div className="space-y-4">
         {modeSwitcher}
         <div className="neo-card p-8 text-center space-y-3">
-          <div className="inline-flex p-3 rounded-2xl bg-[#ef4444] text-white border-2 border-zinc-900">
+          <div
+            className="inline-flex p-3 rounded-2xl"
+            style={{ backgroundColor: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }}
+          >
             <Swords className="w-7 h-7" />
           </div>
-          <h2 className="text-xl font-black">Solo Đối Đầu 1v1 Online</h2>
-          <p className="text-xs font-bold text-zinc-600 max-w-md mx-auto">
-            Đăng nhập để tạo phòng có mã mời, đấu cùng scramble thời gian thực với bạn bè trên 2 thiết bị khác nhau. Hoặc chuyển sang tab <strong>Solo cùng 1 máy</strong> để chơi ngay không cần đăng nhập!
+          <h2 className="text-xl font-bold tracking-tight">Solo Đối Đầu 1v1 Online</h2>
+          <p className="text-xs font-medium text-zinc-500 max-w-md mx-auto">
+            Đăng nhập để tạo phòng có mã mời, đấu cùng scramble thời gian thực với bạn bè trên 2 thiết bị khác nhau. Hoặc chuyển sang tab <strong>Cùng 1 máy (2 người)</strong> để chơi ngay không cần đăng nhập.
           </p>
-          <button onClick={onRequireLogin} className="neo-btn bg-[#ef4444] text-white px-5 py-2.5 text-xs">
+          <button
+            type="button"
+            onClick={onRequireLogin}
+            className="neo-btn px-5 py-2.5 text-xs"
+            style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+          >
             Đăng nhập để vào đấu trường Online
           </button>
         </div>

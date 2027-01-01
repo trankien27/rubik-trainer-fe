@@ -453,15 +453,18 @@ export function HandbookView({
       <div className="neo-card p-3.5 md:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[#22c55e] border-2 border-zinc-900">
-              <BookOpen className="w-5 h-5 text-zinc-900" />
+            <div
+              className="p-2 rounded-xl border border-zinc-200"
+              style={{ backgroundColor: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }}
+            >
+              <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base md:text-lg font-black tracking-tight leading-tight">
+              <h2 className="text-base md:text-lg font-bold tracking-tight leading-tight">
                 Cẩm Nang CFOP 3x3x3
               </h2>
-              <p className="text-xs font-bold text-zinc-600">
-                119 công thức F2L • OLL • PLL — Bấm vào từng trường hợp để mở mô hình 3D
+              <p className="text-xs font-medium text-zinc-500">
+                {totalCasesAll} công thức F2L • OLL • PLL • ZBLL — Bấm vào từng trường hợp để mở mô hình 3D
               </p>
             </div>
           </div>
@@ -470,7 +473,7 @@ export function HandbookView({
             <button
               type="button"
               onClick={() => handleOpenPractice(undefined, true)}
-              className="neo-btn px-3 py-1.5 text-xs flex items-center gap-1.5"
+              className="neo-btn min-h-[38px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs flex items-center gap-1.5"
               style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
               title="Tự động lọc 5 công thức chậm nhất / chưa thuộc để luyện liên tục"
             >
@@ -479,11 +482,11 @@ export function HandbookView({
             <button
               type="button"
               onClick={() => handleOpenPractice()}
-              className="neo-btn bg-white text-zinc-800 px-3 py-1.5 text-xs flex items-center gap-1.5"
+              className="neo-btn min-h-[38px] sm:min-h-0 bg-white text-zinc-800 px-3 py-2 sm:py-1.5 text-xs flex items-center gap-1.5"
             >
               <Dumbbell className="w-4 h-4" /> Luyện tất cả
             </button>
-            <div className="px-2.5 py-1 rounded-xl bg-[#fef08a] border-2 border-zinc-900 text-xs font-black flex items-center gap-1.5 tab-nums">
+            <div className="px-2.5 py-1.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs font-semibold flex items-center gap-1.5 tab-nums text-zinc-800">
               <Sparkles className="w-3.5 h-3.5" />
               <span>
                 CFOP + ZBLL: {totalLearnedAll}/{totalCasesAll}
@@ -508,7 +511,7 @@ export function HandbookView({
             role="tablist"
             aria-label="Phân mục cẩm nang CFOP"
             onKeyDown={handleTabKeyDown}
-            className="flex items-center gap-2 overflow-x-auto pb-1"
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
           >
             {CFOP_CATEGORIES.map((cat) => {
               const isSelected = activeCat === cat.key;
@@ -526,32 +529,28 @@ export function HandbookView({
                   tabIndex={isSelected ? 0 : -1}
                   onClick={() => handleSelectCategory(cat.key)}
                   className={`relative flex-none neo-btn px-3.5 py-1.5 text-xs md:text-sm flex items-center gap-2 ${
-                    isSelected ? `${cat.accentBg} ${cat.accentText}` : 'bg-white text-zinc-900'
+                    isSelected ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-700'
                   }`}
                 >
-                  <span className="font-black tracking-tight">{cat.shortLabel}</span>
+                  <span className="font-semibold tracking-tight">{cat.shortLabel}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-md border border-zinc-900 text-[11px] font-black tab-nums ${
-                      isSelected ? 'bg-white text-zinc-900' : `${cat.badgeBg} text-zinc-900`
+                    className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold tab-nums ${
+                      isSelected
+                        ? 'bg-white/20 text-current'
+                        : 'bg-zinc-100 text-zinc-600'
                     }`}
                   >
                     {learned}/{cat.totalCases}
                   </span>
-                  {isSelected && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-2 -bottom-[3px] border-b-[3px] border-zinc-900 rounded-full"
-                    />
-                  )}
                 </button>
               );
             })}
           </div>
 
           <div className="flex items-center gap-2.5 md:w-64 shrink-0">
-            <div className="flex-1 h-3 rounded-full bg-zinc-100 border-2 border-zinc-900 overflow-hidden">
+            <div className="flex-1 h-2 rounded-full bg-zinc-200 overflow-hidden">
               <div
-                className={`h-full transition-all duration-300 ${activeMeta.accentBg}`}
+                className="h-full transition-all duration-300 bg-zinc-900"
                 style={{ width: `${activePct}%` }}
               />
             </div>
@@ -606,14 +605,14 @@ export function HandbookView({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-nowrap md:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-0.5 md:pb-0">
             <button
               type="button"
               onClick={() => setSelectedGroupId('all')}
-              className={`px-2.5 py-1 rounded-lg border-2 border-zinc-900 text-[11px] font-black transition-colors cursor-pointer ${
+              className={`shrink-0 px-3 py-1.5 md:px-2.5 md:py-1 min-h-[34px] md:min-h-0 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
                 selectedGroupId === 'all'
-                  ? `${activeMeta.accentBg} ${activeMeta.accentText}`
-                  : 'bg-white text-zinc-800 hover:bg-zinc-100'
+                  ? 'bg-zinc-900 text-white border-zinc-900'
+                  : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
               }`}
             >
               Tất cả nhóm ({activeMeta.totalCases})
@@ -626,10 +625,10 @@ export function HandbookView({
                   key={g.id}
                   type="button"
                   onClick={() => setSelectedGroupId(g.id)}
-                  className={`px-2.5 py-1 rounded-lg border-2 border-zinc-900 text-[11px] font-black transition-colors cursor-pointer ${
+                  className={`shrink-0 px-3 py-1.5 md:px-2.5 md:py-1 min-h-[34px] md:min-h-0 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
                     isSelected
-                      ? `${activeMeta.accentBg} ${activeMeta.accentText}`
-                      : 'bg-white text-zinc-800 hover:bg-zinc-100'
+                      ? 'bg-zinc-900 text-white border-zinc-900'
+                      : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
                   }`}
                 >
                   {shortTitle} ({g.cases.length})
@@ -685,21 +684,22 @@ export function HandbookView({
                       >
                         {/* Top row: code + quick learned check */}
                         <div className="flex items-center justify-between gap-1">
-                          <span className="px-1.5 py-0.5 rounded border-2 border-zinc-900 bg-[#fef08a] text-[11px] font-black text-zinc-900">
+                          <span className="px-2 py-0.5 rounded-md border border-zinc-200 bg-zinc-100 text-[11px] font-semibold text-zinc-900">
                             {item.label}
                           </span>
                           <button
                             type="button"
                             onClick={() => toggleLearned(item.id)}
                             aria-pressed={isLearned}
+                            aria-label={isLearned ? `Bỏ đánh dấu đã thuộc ${item.label}` : `Đánh dấu đã thuộc ${item.label}`}
                             title={isLearned ? 'Bỏ đánh dấu đã thuộc' : 'Đánh dấu đã thuộc'}
-                            className={`p-1 rounded-md border-2 border-zinc-900 cursor-pointer transition-colors ${
+                            className={`min-h-[34px] min-w-[34px] sm:min-h-0 sm:min-w-0 p-1.5 sm:p-1 flex items-center justify-center rounded-md border cursor-pointer transition-colors ${
                               isLearned
-                                ? 'bg-[#22c55e] text-zinc-900'
-                                : 'bg-white text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100'
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                : 'bg-white border-zinc-200 text-zinc-400 hover:text-zinc-900 hover:bg-zinc-50'
                             }`}
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <CheckCircle2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                         </div>
 
@@ -726,7 +726,7 @@ export function HandbookView({
                               className="transition-transform duration-150 group-hover:scale-105"
                             />
                           )}
-                          <div className="w-full px-1.5 py-1 rounded-md bg-zinc-50 border border-zinc-900 font-mono text-[10px] md:text-[11px] font-bold text-zinc-900 leading-tight line-clamp-2 text-center">
+                          <div className="w-full min-h-[2.3rem] flex items-center justify-center px-1.5 py-1 rounded-md bg-zinc-50 border border-zinc-900 font-mono text-[10px] md:text-[11px] font-bold text-zinc-900 leading-tight line-clamp-2 text-center [text-wrap:balance]">
                             {item.algorithm}
                           </div>
                         </button>
