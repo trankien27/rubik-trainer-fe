@@ -110,6 +110,13 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     rawMs: number;
     penalty: SolvePenalty;
   } | null>(null);
+  const [submittedSolve, setSubmittedSolve] = useState<{
+    roomCode: string;
+    roundNumber: number;
+    rawMs: number;
+    penalty: SolvePenalty;
+    effectiveMs: number | null;
+  } | null>(null);
   const [submittingDraft, setSubmittingDraft] = useState(false);
 
   // In-match chat state
@@ -351,9 +358,24 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
   const isRoomAo5 = room?.format === 'AO5';
   const amIPlayer1 = Boolean(room && user && room.player1?.userId === user.id);
+  const currentSubmittedSolve =
+    room &&
+    submittedSolve &&
+    submittedSolve.roomCode === room.roomCode &&
+    submittedSolve.roundNumber === room.currentRound
+      ? submittedSolve
+      : null;
+  const hasCurrentRoundInRounds = Boolean(
+    room && room.rounds.some((r) => r.roundNumber === room.currentRound)
+  );
+  const pendingMyRoundSolve =
+    room && currentSubmittedSolve && !hasCurrentRoundInRounds ? currentSubmittedSolve : null;
   const myAo5Summary =
     isRoomAo5 && room
-      ? evaluateWcaAo5(room.rounds.map((r) => (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs)))
+      ? evaluateWcaAo5([
+          ...room.rounds.map((r) => (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs)),
+          ...(pendingMyRoundSolve ? [pendingMyRoundSolve.effectiveMs] : []),
+        ])
       : null;
   const oppAo5Summary =
     isRoomAo5 && room
@@ -567,19 +589,31 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const submitOnlineSolve = useCallback(async (rawMs: number, penalty: SolvePenalty) => {
     const activeRoom = roomRef.current;
     if (!activeRoom) return;
+    const effectiveMs =
+      penalty === 'DNF' ? null : penalty === 'PLUS2' ? rawMs + 2000 : rawMs;
+    const submittedRecord = {
+      roomCode: activeRoom.roomCode,
+      roundNumber: activeRoom.currentRound,
+      rawMs,
+      penalty,
+      effectiveMs,
+    };
     setSubmittingDraft(true);
     try {
       if (!connRef.current || !connected) {
         setPendingSolve({ roomCode: activeRoom.roomCode, rawMs, penalty });
+        setSubmittedSolve(submittedRecord);
         setDraftSolve(null);
         showNotice('Mạng đang chập chờn — đã lưu tạm kết quả và sẽ tự gửi khi nối lại!');
         return;
       }
       await connRef.current.invoke('SubmitSolve', activeRoom.roomCode, rawMs, penalty);
       setPendingSolve(null);
+      setSubmittedSolve(submittedRecord);
       setDraftSolve(null);
     } catch (err) {
       setPendingSolve({ roomCode: activeRoom.roomCode, rawMs, penalty });
+      setSubmittedSolve(submittedRecord);
       setDraftSolve(null);
       setError(extractHubError(err, 'Mất kết nối khi gửi kết quả — đã lưu tạm để tự gửi lại.'));
     } finally {
@@ -601,6 +635,17 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     }
     setDraftSolve((cur) => (cur && cur.roundNumber !== room.currentRound ? null : cur));
   }, [room?.roomCode, room?.currentRound, room?.status, meInRoom?.submittedCurrentRound]);
+
+  // Clear local submitted solve cache when round advances, match ends, or room changes
+  useEffect(() => {
+    if (!room || room.status !== 'IN_PROGRESS') {
+      setSubmittedSolve(null);
+      return;
+    }
+    setSubmittedSolve((cur) =>
+      cur && (cur.roomCode !== room.roomCode || cur.roundNumber !== room.currentRound) ? null : cur
+    );
+  }, [room?.roomCode, room?.currentRound, room?.status]);
 
   // Keyboard shortcuts while reviewing draft solve penalty (2 = +2, D = DNF, O = OK, Enter = Submit)
   useEffect(() => {
@@ -2162,10 +2207,10 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
                   {/* Huge Clean Timer Area */}
                   <div
-                    onPointerDown={draftSolve ? undefined : handlePressDown}
-                    onPointerUp={draftSolve ? undefined : handlePressUp}
+                    onPointerDown={draftSolve || meInRoom?.submittedCurrentRound ? undefined : handlePressDown}
+                    onPointerUp={draftSolve || meInRoom?.submittedCurrentRound ? undefined : handlePressUp}
                     className={`w-full py-6 md:py-10 text-center select-none touch-none flex-1 flex flex-col items-center justify-center ${
-                      draftSolve ? '' : 'cursor-pointer'
+                      draftSolve || meInRoom?.submittedCurrentRound ? '' : 'cursor-pointer'
                     }`}
                   >
                     <div
@@ -2176,29 +2221,37 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                             : draftSolve.penalty === 'PLUS2'
                               ? 'text-amber-600'
                               : 'text-slate-900'
-                          : phase === 'HOLDING'
-                            ? 'text-rose-500'
-                            : phase === 'READY'
-                              ? 'text-emerald-500'
-                              : phase === 'INSPECTING'
-                                ? 'text-amber-500'
+                          : currentSubmittedSolve
+                            ? currentSubmittedSolve.penalty === 'DNF'
+                              ? 'text-rose-600'
+                              : currentSubmittedSolve.penalty === 'PLUS2'
+                                ? 'text-amber-600'
                                 : 'text-slate-900'
+                            : phase === 'HOLDING'
+                              ? 'text-rose-500'
+                              : phase === 'READY'
+                                ? 'text-emerald-500'
+                                : phase === 'INSPECTING'
+                                  ? 'text-amber-500'
+                                  : 'text-slate-900'
                       }`}
                     >
-                      {meInRoom?.submittedCurrentRound
-                        ? 'DONE'
-                        : draftSolve
-                          ? formatSolveDisplay(
-                              draftSolve.penalty === 'DNF'
-                                ? null
-                                : draftSolve.penalty === 'PLUS2'
-                                  ? draftSolve.rawMs + 2000
-                                  : draftSolve.rawMs,
-                              draftSolve.penalty
-                            )
-                          : phase === 'INSPECTING'
-                            ? `${Math.max(0, inspectionLeft)}`
-                            : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
+                      {currentSubmittedSolve
+                        ? formatSolveDisplay(currentSubmittedSolve.effectiveMs, currentSubmittedSolve.penalty)
+                        : meInRoom?.submittedCurrentRound
+                          ? 'DONE'
+                          : draftSolve
+                            ? formatSolveDisplay(
+                                draftSolve.penalty === 'DNF'
+                                  ? null
+                                  : draftSolve.penalty === 'PLUS2'
+                                    ? draftSolve.rawMs + 2000
+                                    : draftSolve.rawMs,
+                                draftSolve.penalty
+                              )
+                            : phase === 'INSPECTING'
+                              ? `${Math.max(0, inspectionLeft)}`
+                              : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
                     </div>
 
                     {draftSolve && !meInRoom?.submittedCurrentRound ? (
@@ -2333,17 +2386,34 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                         <div className="grid grid-cols-5 gap-1">
                           {[0, 1, 2, 3, 4].map((idx) => {
                             const r = room.rounds[idx];
-                            const eff = r ? (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs) : undefined;
-                            const pen = r ? (amIPlayer1 ? r.p1Penalty : r.p2Penalty) : 'OK';
+                            const isMyPendingSlot =
+                              !r &&
+                              pendingMyRoundSolve !== null &&
+                              idx === room.rounds.length;
+                            const eff = r
+                              ? amIPlayer1
+                                ? r.p1EffectiveMs
+                                : r.p2EffectiveMs
+                              : isMyPendingSlot
+                                ? pendingMyRoundSolve.effectiveMs
+                                : undefined;
+                            const pen = r
+                              ? amIPlayer1
+                                ? r.p1Penalty
+                                : r.p2Penalty
+                              : isMyPendingSlot
+                                ? pendingMyRoundSolve.penalty
+                                : 'OK';
+                            const hasValue = Boolean(r) || isMyPendingSlot;
                             const dropped =
                               myAo5Summary.count === 5 &&
                               (myAo5Summary.bestIndex === idx || myAo5Summary.worstIndex === idx);
-                            const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
+                            const txt = hasValue ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
                             return (
                               <div
                                 key={idx}
                                 className={`px-1 py-0.5 rounded-lg font-mono text-[10px] font-bold text-center truncate ${
-                                  !r ? 'bg-white/60 text-slate-400' : dropped ? 'bg-slate-200/80 text-slate-500 line-through' : 'bg-white text-slate-800 shadow-2xs'
+                                  !hasValue ? 'bg-white/60 text-slate-400' : dropped ? 'bg-slate-200/80 text-slate-500 line-through' : 'bg-white text-slate-800 shadow-2xs'
                                 }`}
                               >
                                 {dropped ? `(${txt})` : txt}
