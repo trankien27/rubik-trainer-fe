@@ -689,6 +689,47 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [draftSolve, submittingDraft, submitOnlineSolve]);
 
+  // Waiting lobby keyboard shortcut: Enter to ready, Enter again (host) when both ready to start match
+  useEffect(() => {
+    if (soloMode !== 'online' || !room || room.status !== 'WAITING' || !user) return;
+    const readyIds = room.readyUserIds ?? [];
+    const isMeReady = readyIds.some((id) => id.toLowerCase() === user.id.toLowerCase());
+    const isP1Ready = Boolean(
+      room.player1 && readyIds.some((id) => id.toLowerCase() === room.player1!.userId.toLowerCase())
+    );
+    const isP2Ready = Boolean(
+      room.player2 && readyIds.some((id) => id.toLowerCase() === room.player2!.userId.toLowerCase())
+    );
+    const areBothReady = isP1Ready && isP2Ready;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (meInRoom && !isMeReady) {
+        e.preventDefault();
+        void handleSetReady(true);
+      } else if (isHost && areBothReady) {
+        e.preventDefault();
+        void handleStartMatch();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [soloMode, room, user, meInRoom, isHost, handleSetReady, handleStartMatch]);
+
   const {
     phase,
     elapsedMs,
@@ -1604,7 +1645,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                           : { background: 'var(--rt-surface-soft)', color: 'var(--rt-text)' }
                       }
                     >
-                      {myReady ? '✓ Đã sẵn sàng (Bấm để hủy)' : 'Xác nhận Sẵn sàng'}
+                      {myReady ? '✓ Đã sẵn sàng (Bấm để hủy)' : 'Xác nhận Sẵn sàng (Enter)'}
                     </button>
                   ) : (
                     <span className="text-xs font-semibold px-2" style={{ color: 'var(--rt-text-muted)' }}>
@@ -1620,7 +1661,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       className="neo-btn px-5 py-2.5 text-xs"
                       style={{ background: 'var(--rt-accent)', color: 'var(--rt-accent-fg)', borderColor: 'transparent' }}
                     >
-                      Bắt đầu trận đấu
+                      {bothSidesReady ? 'Bắt đầu trận đấu (Enter)' : 'Bắt đầu trận đấu'}
                     </button>
                   )}
                 </div>

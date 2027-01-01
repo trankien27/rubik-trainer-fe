@@ -21,7 +21,9 @@ import {
   History,
   Calendar,
   EyeOff,
+  Trophy,
 } from 'lucide-react';
+import { api } from '../lib/api';
 import { CubeNet2D } from './CubeNet2D';
 import { OllPllTagModal } from './OllPllTagModal';
 import { OLL_BY_ID, PLL_BY_ID } from '../lib/llComboUtils';
@@ -45,7 +47,13 @@ import {
   formatMs,
   formatSolveDisplay,
 } from '../lib/cubeEngine';
-import type { SessionDto, SessionStatsDto, SolveDto, SolvePenalty } from '../types/api';
+import type {
+  GlobalLeaderboardEntryDto,
+  SessionDto,
+  SessionStatsDto,
+  SolveDto,
+  SolvePenalty,
+} from '../types/api';
 
 const CFOP_PHASE_META = [
   { key: 'cross', label: 'Cross', targetPct: 12, color: '#3b82f6', handbookCat: null as CfopCategoryKey | null },
@@ -151,6 +159,30 @@ export function TimerView({
   const [cubePreviewMode, setCubePreviewMode] = useState<'2d' | '3d'>('2d');
   const [newSessionName, setNewSessionName] = useState('');
   const [addingSession, setAddingSession] = useState(false);
+  const [rightPanelTab, setRightPanelTab] = useState<'ranking' | 'history'>('ranking');
+  const [rankMetric, setRankMetric] = useState<'solves' | 'ao5' | 'ao12' | 'single'>('solves');
+  const [rankEntries, setRankEntries] = useState<GlobalLeaderboardEntryDto[]>([]);
+  const [rankLoading, setRankLoading] = useState(false);
+
+  useEffect(() => {
+    if (rightPanelTab !== 'ranking') return;
+    let cancelled = false;
+    setRankLoading(true);
+    api
+      .getGlobalLeaderboard(rankMetric, '333', 20)
+      .then((rows) => {
+        if (!cancelled) setRankEntries(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setRankEntries([]);
+      })
+      .finally(() => {
+        if (!cancelled) setRankLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rightPanelTab, rankMetric, solves.length]);
   const [showMobileCube, setShowMobileCube] = useState(false);
   const [lastSplitsMs, setLastSplitsMs] = useState<number[] | null>(null);
   const [pbBanner, setPbBanner] = useState<string | null>(null);
@@ -897,7 +929,7 @@ export function TimerView({
           )}
         </div>
 
-        {/* RIGHT (4 cols): Full-Height Session History */}
+        {/* RIGHT (4 cols): Compact Global Ranking (with toggle to Session History) */}
         <div
           className={`lg:col-span-4 neo-card p-4 flex flex-col min-h-[430px] lg:max-h-[505px] transition-opacity duration-200 ${
             isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
@@ -905,12 +937,146 @@ export function TimerView({
         >
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <span className="text-xs font-black flex items-center gap-1.5">
-              <History className="w-3.5 h-3.5 text-zinc-500" /> Lịch sử phiên
+              {rightPanelTab === 'ranking' ? (
+                <>
+                  <Trophy className="w-3.5 h-3.5 text-amber-500" /> Bảng xếp hạng
+                </>
+              ) : (
+                <>
+                  <History className="w-3.5 h-3.5 text-zinc-500" /> Lịch sử phiên
+                </>
+              )}
             </span>
-            <span className="text-[11px] font-semibold text-zinc-500">{solves.length} lượt</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setRightPanelTab('ranking')}
+                className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
+                  rightPanelTab === 'ranking'
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-500 hover:bg-zinc-500/10'
+                }`}
+              >
+                BXH
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightPanelTab('history')}
+                className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
+                  rightPanelTab === 'history'
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-500 hover:bg-zinc-500/10'
+                }`}
+              >
+                Phiên ({solves.length})
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-col flex-1 min-h-0">
+          {rightPanelTab === 'ranking' ? (
+            <div className="flex flex-col flex-1 min-h-0">
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-500/8 mb-2.5">
+                {(
+                  [
+                    { id: 'solves', label: 'Lượt' },
+                    { id: 'ao5', label: 'Ao5' },
+                    { id: 'ao12', label: 'Ao12' },
+                    { id: 'single', label: 'Single' },
+                  ] as const
+                ).map((tab) => {
+                  const active = rankMetric === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setRankMetric(tab.id)}
+                      className={`py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white text-zinc-900 shadow-xs'
+                          : 'text-zinc-500 hover:text-zinc-800'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-12 text-[10.5px] font-bold text-zinc-500 px-2 pb-1.5 border-b border-zinc-200">
+                <span className="col-span-2">#</span>
+                <span className="col-span-6">Cuber</span>
+                <span className="col-span-4 text-right">
+                  {rankMetric === 'solves'
+                    ? 'Số lượt'
+                    : rankMetric === 'ao5'
+                      ? 'Best Ao5'
+                      : rankMetric === 'ao12'
+                        ? 'Best Ao12'
+                        : 'Single'}
+                </span>
+              </div>
+
+              <div className="overflow-y-auto divide-y divide-zinc-200/60 flex-1 mt-1">
+                {rankLoading && rankEntries.length === 0 ? (
+                  <div className="py-14 text-center text-xs font-semibold text-zinc-400">
+                    Đang tải bảng xếp hạng...
+                  </div>
+                ) : rankEntries.length === 0 ? (
+                  <div className="py-14 text-center text-xs font-semibold text-zinc-500">
+                    Chưa có dữ liệu xếp hạng.
+                  </div>
+                ) : (
+                  rankEntries.map((entry) => {
+                    const isTop1 = entry.rank === 1;
+                    const isTop2 = entry.rank === 2;
+                    const isTop3 = entry.rank === 3;
+                    const isMe =
+                      !isGuest &&
+                      playerName &&
+                      entry.displayName.toLowerCase() === playerName.toLowerCase();
+                    return (
+                      <div
+                        key={entry.userId}
+                        className={`grid grid-cols-12 items-center px-2 py-1.5 text-xs rounded-lg ${
+                          isMe ? 'bg-amber-500/12 font-bold' : 'hover:bg-zinc-500/8'
+                        }`}
+                      >
+                        <span
+                          className={`col-span-2 font-mono font-black ${
+                            isTop1
+                              ? 'text-amber-500'
+                              : isTop2
+                                ? 'text-slate-400'
+                                : isTop3
+                                  ? 'text-amber-700'
+                                  : 'text-zinc-500'
+                          }`}
+                        >
+                          #{entry.rank}
+                        </span>
+                        <div className="col-span-6 min-w-0 pr-1">
+                          <div className="truncate font-bold text-zinc-900">
+                            {entry.displayName}
+                          </div>
+                          {rankMetric !== 'solves' && (
+                            <div className="text-[10px] text-zinc-400 font-mono truncate">
+                              {entry.totalSolves.toLocaleString()} lượt
+                            </div>
+                          )}
+                        </div>
+                        <span className="col-span-4 text-right font-mono font-extrabold tab-nums text-zinc-900">
+                          {rankMetric === 'solves'
+                            ? `${entry.totalSolves.toLocaleString()}`
+                            : `${formatMs(entry.timeMs)}s`}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col flex-1 min-h-0">
             <div className="flex items-center justify-between gap-1.5 mb-2.5">
               <select
                 value={activeSessionId}
@@ -1022,6 +1188,7 @@ export function TimerView({
               )}
             </div>
           </div>
+          )}
         </div>
       </div>
 

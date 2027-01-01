@@ -284,10 +284,10 @@ export const api = {
     cachedGet(`lb:personal:${eventType}`, 45_000, () =>
       request<PersonalLeaderboardDto>(`/api/leaderboard/personal?eventType=${eventType}`)
     ),
-  getGlobalLeaderboard: (metric: 'single' | 'ao5' | 'ao12', eventType = '333') =>
-    cachedGet(`lb:global:${eventType}:${metric}`, 45_000, () =>
+  getGlobalLeaderboard: (metric: 'single' | 'ao5' | 'ao12' | 'solves', eventType = '333', limit = 50) =>
+    cachedGet(`lb:global:${eventType}:${metric}:${limit}`, 45_000, () =>
       request<GlobalLeaderboardEntryDto[]>(
-        `/api/leaderboard/global?metric=${metric}&eventType=${eventType}`
+        `/api/leaderboard/global?metric=${metric}&eventType=${eventType}&limit=${limit}`
       )
     ),
 
