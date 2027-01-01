@@ -107,6 +107,7 @@ export interface SoloPlayerView {
   status: 'SCRAMBLING' | 'INSPECTING' | 'SOLVING' | 'DONE';
   score: number;
   submittedCurrentRound: boolean;
+  completedRounds?: number;
 }
 
 export interface SoloRoundRecord {
@@ -163,6 +164,7 @@ export interface SoloRoomSnapshot {
   readyUserIds?: string[];
   hostUserId?: string;
   spectators?: SoloSpectatorView[];
+  scrambles?: string[];
 }
 
 export interface FriendItemDto {

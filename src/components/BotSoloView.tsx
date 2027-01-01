@@ -324,18 +324,6 @@ export function BotSoloView({ user }: BotSoloViewProps) {
     startBotForRound,
   ]);
 
-  const canTimerRun = inMatch && !finished && !draftSolve && !playerSubmitted;
-
-  const { phase, elapsedMs, inspectionLeft, handlePressDown, handlePressUp } = useWcaTimer({
-    inspectionEnabled: true,
-    soundEnabled: true,
-    disabled: !canTimerRun,
-    onFinish: (rawMs, penalty) => {
-      if (!inMatch || finished) return;
-      setDraftSolve({ rawMs, penalty });
-    },
-  });
-
   const confirmPlayerSolve = useCallback(
     (rawMs: number, penalty: SolvePenalty) => {
       const effectiveMs = calcEffectiveMs(rawMs, penalty);
@@ -346,36 +334,49 @@ export function BotSoloView({ user }: BotSoloViewProps) {
     [persistPlayerSolve, scramble, roundNumber]
   );
 
-  // Keyboard shortcuts during draft review
+  const canTimerRun = inMatch && !finished && !draftSolve && !playerSubmitted;
+
+  const { phase, elapsedMs, inspectionLeft, handlePressDown, handlePressUp } = useWcaTimer({
+    inspectionEnabled: true,
+    soundEnabled: true,
+    disabled: !canTimerRun,
+    onFinish: (rawMs, penalty) => {
+      if (!inMatch || finished) return;
+      confirmPlayerSolve(rawMs, penalty);
+    },
+  });
+
+  const updateSubmittedPenalty = useCallback((nextPenalty: SolvePenalty) => {
+    setPlayerSubmitted((cur) => {
+      if (!cur) return null;
+      return {
+        ...cur,
+        penalty: nextPenalty,
+        effectiveMs: calcEffectiveMs(cur.rawMs, nextPenalty),
+      };
+    });
+  }, []);
+
+  // Keyboard shortcuts to adjust penalty on submitted solve (2 = +2, D = DNF, O = OK)
   useEffect(() => {
-    if (!draftSolve) return;
+    if (!playerSubmitted) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      if (e.key === 'Enter') {
+      if (e.key === '2' && playerSubmitted.rawMs > 0) {
         e.preventDefault();
-        confirmPlayerSolve(draftSolve.rawMs, draftSolve.penalty);
-      } else if (e.key === '2' && draftSolve.rawMs > 0) {
+        updateSubmittedPenalty(playerSubmitted.penalty === 'PLUS2' ? 'OK' : 'PLUS2');
+      } else if ((e.key === 'd' || e.key === 'D') && playerSubmitted.rawMs > 0) {
         e.preventDefault();
-        setDraftSolve((cur) =>
-          cur ? { ...cur, penalty: cur.penalty === 'PLUS2' ? 'OK' : 'PLUS2' } : null
-        );
-      } else if ((e.key === 'd' || e.key === 'D') && draftSolve.rawMs > 0) {
+        updateSubmittedPenalty(playerSubmitted.penalty === 'DNF' ? 'OK' : 'DNF');
+      } else if ((e.key === 'o' || e.key === 'O') && playerSubmitted.rawMs > 0) {
         e.preventDefault();
-        setDraftSolve((cur) =>
-          cur ? { ...cur, penalty: cur.penalty === 'DNF' ? 'OK' : 'DNF' } : null
-        );
-      } else if ((e.key === 'o' || e.key === 'O') && draftSolve.rawMs > 0) {
-        e.preventDefault();
-        setDraftSolve((cur) => (cur ? { ...cur, penalty: 'OK' } : null));
-      } else if (e.key === 'Escape' && draftSolve.rawMs === 0) {
-        e.preventDefault();
-        setDraftSolve(null);
+        updateSubmittedPenalty('OK');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [draftSolve, confirmPlayerSolve]);
+  }, [playerSubmitted, updateSubmittedPenalty]);
 
   const isAvgFormat = format === 'AO5' || format === 'AO12';
   const avgTargetCount: 5 | 12 = format === 'AO12' ? 12 : 5;
@@ -820,9 +821,52 @@ export function BotSoloView({ user }: BotSoloViewProps) {
                 </p>
               </div>
             ) : playerSubmitted ? (
-              <div className="mt-3 flex flex-col items-center gap-2">
+              <div
+                className="mt-3 flex flex-col items-center gap-2"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+              >
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateSubmittedPenalty('OK')}
+                    className={`px-3 py-1 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                      playerSubmitted.penalty === 'OK'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    OK
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSubmittedPenalty(playerSubmitted.penalty === 'PLUS2' ? 'OK' : 'PLUS2')
+                    }
+                    className={`px-3 py-1 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                      playerSubmitted.penalty === 'PLUS2'
+                        ? 'bg-amber-500 text-white border-amber-500'
+                        : 'bg-white text-amber-700 border-amber-300'
+                    }`}
+                  >
+                    +2
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSubmittedPenalty(playerSubmitted.penalty === 'DNF' ? 'OK' : 'DNF')
+                    }
+                    className={`px-3 py-1 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                      playerSubmitted.penalty === 'DNF'
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-white text-rose-600 border-rose-300'
+                    }`}
+                  >
+                    DNF
+                  </button>
+                </div>
                 <p className="text-xs font-medium text-slate-500">
-                  Đã gửi kết quả · Đang chờ {botProfile.name} ({phaseLabel(botPhase)})
+                  Đã ghi kết quả · Đang chờ {botProfile.name} ({phaseLabel(botPhase)})
                 </p>
                 {botPhase !== 'DONE' && (
                   <button
@@ -846,7 +890,7 @@ export function BotSoloView({ user }: BotSoloViewProps) {
                     onPointerUp={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setDraftSolve({ rawMs: 0, penalty: 'DNF' });
+                      confirmPlayerSolve(1, 'DNF');
                     }}
                     className="mt-3 px-3 py-1 rounded-lg text-[11px] font-extrabold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer"
                   >

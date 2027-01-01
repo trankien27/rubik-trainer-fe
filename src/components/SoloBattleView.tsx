@@ -106,18 +106,18 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     rawMs: number;
     penalty: SolvePenalty;
   } | null>(null);
-  const [draftSolve, setDraftSolve] = useState<{
-    roundNumber: number;
-    rawMs: number;
-    penalty: SolvePenalty;
-  } | null>(null);
   const [submittedSolve, setSubmittedSolve] = useState<{
     roomCode: string;
+    matchNumber: number;
     roundNumber: number;
     rawMs: number;
     penalty: SolvePenalty;
     effectiveMs: number | null;
   } | null>(null);
+  const [myAvgSolves, setMyAvgSolves] = useState<{
+    matchKey: string;
+    solves: Record<number, { rawMs: number; penalty: SolvePenalty; effectiveMs: number | null }>;
+  }>({ matchKey: '', solves: {} });
   const [submittingDraft, setSubmittingDraft] = useState(false);
 
   // In-match chat state
@@ -361,28 +361,52 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const avgTargetCount: 5 | 12 = room?.format === 'AO12' ? 12 : 5;
   const avgLabel = room?.format === 'AO12' ? 'Ao12' : 'Ao5';
   const amIPlayer1 = Boolean(room && user && room.player1?.userId === user.id);
+  const currentMatchKey = room ? `${room.roomCode}:${room.matchNumber ?? 1}` : '';
+  const activeAvgSolvesMap = myAvgSolves.matchKey === currentMatchKey ? myAvgSolves.solves : {};
+  const myCompletedCount = isRoomAvg
+    ? Math.min(
+        avgTargetCount,
+        Math.max(meInRoom?.completedRounds ?? 0, Object.keys(activeAvgSolvesMap).length)
+      )
+    : room?.rounds.length ?? 0;
+  const oppCompletedCount = isRoomAvg
+    ? Math.min(avgTargetCount, opponentInRoom?.completedRounds ?? room?.rounds.length ?? 0)
+    : room?.rounds.length ?? 0;
+  const myAllDone = isRoomAvg
+    ? myCompletedCount >= avgTargetCount
+    : Boolean(meInRoom?.submittedCurrentRound);
+  const activeScramble = (() => {
+    if (!room) return '';
+    if (isRoomAvg && room.scrambles && room.scrambles.length > 0) {
+      const idx = Math.min(myCompletedCount, room.scrambles.length - 1);
+      return room.scrambles[idx] ?? room.currentScramble;
+    }
+    return room.currentScramble;
+  })();
   const currentSubmittedSolve =
     room &&
     submittedSolve &&
     submittedSolve.roomCode === room.roomCode &&
-    submittedSolve.roundNumber === room.currentRound
+    submittedSolve.matchNumber === (room.matchNumber ?? 1)
       ? submittedSolve
       : null;
-  const hasCurrentRoundInRounds = Boolean(
-    room && room.rounds.some((r) => r.roundNumber === room.currentRound)
-  );
-  const pendingMyRoundSolve =
-    room && currentSubmittedSolve && !hasCurrentRoundInRounds ? currentSubmittedSolve : null;
+
+  const myAvgEffectiveList: (number | null)[] = [];
+  if (isRoomAvg && room) {
+    for (let i = 0; i < avgTargetCount; i++) {
+      const rec = room.rounds[i];
+      const local = activeAvgSolvesMap[i + 1];
+      if (rec) {
+        myAvgEffectiveList.push(amIPlayer1 ? rec.p1EffectiveMs : rec.p2EffectiveMs);
+      } else if (local) {
+        myAvgEffectiveList.push(local.effectiveMs);
+      } else {
+        break;
+      }
+    }
+  }
   const myAo5Summary =
-    isRoomAvg && room
-      ? evaluateWcaAverage(
-          [
-            ...room.rounds.map((r) => (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs)),
-            ...(pendingMyRoundSolve ? [pendingMyRoundSolve.effectiveMs] : []),
-          ],
-          avgTargetCount
-        )
-      : null;
+    isRoomAvg && room ? evaluateWcaAverage(myAvgEffectiveList, avgTargetCount) : null;
   const oppAo5Summary =
     isRoomAvg && room
       ? evaluateWcaAverage(
@@ -397,8 +421,8 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     !!room &&
     room.status === 'IN_PROGRESS' &&
     !!meInRoom &&
-    !meInRoom.submittedCurrentRound &&
-    draftSolve === null;
+    !myAllDone &&
+    !submittingDraft;
 
   const soloMedia = useSoloMedia({
     connection,
@@ -598,96 +622,148 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const submitOnlineSolve = useCallback(async (rawMs: number, penalty: SolvePenalty) => {
     const activeRoom = roomRef.current;
     if (!activeRoom) return;
+    const isAvg = activeRoom.format === 'AO5' || activeRoom.format === 'AO12';
+    const matchKey = `${activeRoom.roomCode}:${activeRoom.matchNumber ?? 1}`;
+    const myPlayer =
+      user && activeRoom.player1?.userId === user.id
+        ? activeRoom.player1
+        : user && activeRoom.player2?.userId === user.id
+          ? activeRoom.player2
+          : null;
+    const nextRoundNum = isAvg
+      ? Math.max(myPlayer?.completedRounds ?? 0, myAvgSolves.matchKey === matchKey ? Object.keys(myAvgSolves.solves).length : 0) + 1
+      : activeRoom.currentRound;
     const effectiveMs =
       penalty === 'DNF' ? null : penalty === 'PLUS2' ? rawMs + 2000 : rawMs;
     const submittedRecord = {
       roomCode: activeRoom.roomCode,
-      roundNumber: activeRoom.currentRound,
+      matchNumber: activeRoom.matchNumber ?? 1,
+      roundNumber: nextRoundNum,
       rawMs,
       penalty,
       effectiveMs,
     };
+
+    // Optimistically display solved time & push into Ao5/Ao12 strip immediately
+    setSubmittedSolve(submittedRecord);
+    if (isAvg) {
+      setMyAvgSolves((prev) => ({
+        matchKey,
+        solves: {
+          ...(prev.matchKey === matchKey ? prev.solves : {}),
+          [nextRoundNum]: { rawMs, penalty, effectiveMs },
+        },
+      }));
+    }
+
     setSubmittingDraft(true);
     try {
       if (!connRef.current || !connected) {
         setPendingSolve({ roomCode: activeRoom.roomCode, rawMs, penalty });
-        setSubmittedSolve(submittedRecord);
-        setDraftSolve(null);
         showNotice('Mạng đang chập chờn — đã lưu tạm kết quả và sẽ tự gửi khi nối lại!');
         return;
       }
       await connRef.current.invoke('SubmitSolve', activeRoom.roomCode, rawMs, penalty);
       setPendingSolve(null);
-      setSubmittedSolve(submittedRecord);
-      setDraftSolve(null);
     } catch (err) {
       setPendingSolve({ roomCode: activeRoom.roomCode, rawMs, penalty });
-      setSubmittedSolve(submittedRecord);
-      setDraftSolve(null);
       setError(extractHubError(err, 'Mất kết nối khi gửi kết quả — đã lưu tạm để tự gửi lại.'));
     } finally {
       setSubmittingDraft(false);
     }
-  }, [connected, showNotice]);
+  }, [connected, myAvgSolves, showNotice, user]);
+
+  const handleUpdateSolvePenalty = useCallback(async (nextPenalty: SolvePenalty) => {
+    const activeRoom = roomRef.current;
+    if (!activeRoom || !submittedSolve) return;
+    if (
+      submittedSolve.roomCode !== activeRoom.roomCode ||
+      submittedSolve.matchNumber !== (activeRoom.matchNumber ?? 1)
+    ) {
+      return;
+    }
+    const nextEffectiveMs =
+      nextPenalty === 'DNF'
+        ? null
+        : nextPenalty === 'PLUS2'
+          ? submittedSolve.rawMs + 2000
+          : submittedSolve.rawMs;
+
+    setSubmittedSolve((cur) =>
+      cur ? { ...cur, penalty: nextPenalty, effectiveMs: nextEffectiveMs } : null
+    );
+    if (activeRoom.format === 'AO5' || activeRoom.format === 'AO12') {
+      const matchKey = `${activeRoom.roomCode}:${activeRoom.matchNumber ?? 1}`;
+      setMyAvgSolves((prev) => ({
+        matchKey,
+        solves: {
+          ...(prev.matchKey === matchKey ? prev.solves : {}),
+          [submittedSolve.roundNumber]: {
+            rawMs: submittedSolve.rawMs,
+            penalty: nextPenalty,
+            effectiveMs: nextEffectiveMs,
+          },
+        },
+      }));
+    }
+
+    if (!connRef.current || !connected) return;
+    try {
+      await connRef.current.invoke(
+        'UpdateSolvePenalty',
+        activeRoom.roomCode,
+        submittedSolve.roundNumber,
+        nextPenalty
+      );
+    } catch (err) {
+      setError(extractHubError(err, 'Không thể cập nhật phạt thời gian.'));
+    }
+  }, [connected, submittedSolve]);
 
   const handleSoloFinish = useCallback((rawMs: number, penalty: SolvePenalty) => {
     const activeRoom = roomRef.current;
     if (!activeRoom || activeRoom.status !== 'IN_PROGRESS') return;
-    setDraftSolve({ roundNumber: activeRoom.currentRound, rawMs, penalty });
-  }, []);
+    void submitOnlineSolve(rawMs, penalty);
+  }, [submitOnlineSolve]);
 
-  // Clear draft solve when round advances, match ends, or already submitted
+  // Clear local solve cache when match changes, returns to WAITING, or leaves room
   useEffect(() => {
-    if (!room || room.status !== 'IN_PROGRESS' || meInRoom?.submittedCurrentRound) {
-      setDraftSolve(null);
-      return;
-    }
-    setDraftSolve((cur) => (cur && cur.roundNumber !== room.currentRound ? null : cur));
-  }, [room?.roomCode, room?.currentRound, room?.status, meInRoom?.submittedCurrentRound]);
-
-  // Clear local submitted solve cache when round advances, match ends, or room changes
-  useEffect(() => {
-    if (!room || room.status !== 'IN_PROGRESS') {
+    if (!room || room.status === 'WAITING') {
       setSubmittedSolve(null);
+      setMyAvgSolves({ matchKey: '', solves: {} });
       return;
     }
+    const key = `${room.roomCode}:${room.matchNumber ?? 1}`;
     setSubmittedSolve((cur) =>
-      cur && (cur.roomCode !== room.roomCode || cur.roundNumber !== room.currentRound) ? null : cur
+      cur && (cur.roomCode !== room.roomCode || cur.matchNumber !== (room.matchNumber ?? 1))
+        ? null
+        : cur
     );
-  }, [room?.roomCode, room?.currentRound, room?.status]);
+    setMyAvgSolves((prev) => (prev.matchKey && prev.matchKey !== key ? { matchKey: key, solves: {} } : prev));
+  }, [room?.roomCode, room?.matchNumber, room?.status]);
 
-  // Keyboard shortcuts while reviewing draft solve penalty (2 = +2, D = DNF, O = OK, Enter = Submit)
+  // Keyboard shortcuts to update penalty on the just-submitted solve (2 = +2, D = DNF, O = OK)
   useEffect(() => {
-    if (!draftSolve) return;
+    if (!currentSubmittedSolve || !room || room.status !== 'IN_PROGRESS') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return;
       }
-      if (e.key === 'Enter' && !submittingDraft) {
+      if (e.key === '2' && currentSubmittedSolve.rawMs > 0) {
         e.preventDefault();
-        void submitOnlineSolve(draftSolve.rawMs, draftSolve.penalty);
-      } else if (e.key === '2' && draftSolve.rawMs > 0) {
+        void handleUpdateSolvePenalty(currentSubmittedSolve.penalty === 'PLUS2' ? 'OK' : 'PLUS2');
+      } else if ((e.key === 'd' || e.key === 'D') && currentSubmittedSolve.rawMs > 0) {
         e.preventDefault();
-        setDraftSolve((cur) =>
-          cur ? { ...cur, penalty: cur.penalty === 'PLUS2' ? 'OK' : 'PLUS2' } : null
-        );
-      } else if ((e.key === 'd' || e.key === 'D') && draftSolve.rawMs > 0) {
+        void handleUpdateSolvePenalty(currentSubmittedSolve.penalty === 'DNF' ? 'OK' : 'DNF');
+      } else if ((e.key === 'o' || e.key === 'O') && currentSubmittedSolve.rawMs > 0) {
         e.preventDefault();
-        setDraftSolve((cur) =>
-          cur ? { ...cur, penalty: cur.penalty === 'DNF' ? 'OK' : 'DNF' } : null
-        );
-      } else if ((e.key === 'o' || e.key === 'O') && draftSolve.rawMs > 0) {
-        e.preventDefault();
-        setDraftSolve((cur) => (cur ? { ...cur, penalty: 'OK' } : null));
-      } else if (e.key === 'Escape' && draftSolve.rawMs === 0) {
-        e.preventDefault();
-        setDraftSolve(null);
+        void handleUpdateSolvePenalty('OK');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [draftSolve, submittingDraft, submitOnlineSolve]);
+  }, [currentSubmittedSolve, room, handleUpdateSolvePenalty]);
 
   // Waiting lobby keyboard shortcut: Enter to ready, Enter again (host) when both ready to start match
   useEffect(() => {
@@ -1910,7 +1986,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                   {isRoomAvg && myAo5Summary
                     ? myAo5Summary.count === avgTargetCount
                       ? formatAo5Value(myAo5FinishedMs ?? myAo5Summary.ao5Ms, myAo5Summary.isDnf)
-                      : `${myAo5Summary.count}/${avgTargetCount}`
+                      : `${myCompletedCount}/${avgTargetCount}`
                     : meInRoom?.score ?? 0}
                 </span>
                 <span className="mx-2 text-slate-300">—</span>
@@ -1918,7 +1994,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                   {isRoomAvg && oppAo5Summary
                     ? oppAo5Summary.count === avgTargetCount
                       ? formatAo5Value(oppAo5FinishedMs ?? oppAo5Summary.ao5Ms, oppAo5Summary.isDnf)
-                      : `${oppAo5Summary.count}/${avgTargetCount}`
+                      : `${oppCompletedCount}/${avgTargetCount}`
                     : opponentInRoom?.score ?? 0}
                 </span>
               </div>
@@ -1926,7 +2002,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 <span>
                   {(room.matchNumber ?? 1) > 1 ? `Trận #${room.matchNumber} · ` : ''}
                   {isRoomAvg ? `${avgLabel} WCA` : room.format.replaceAll('_', ' ')} · Ván{' '}
-                  {isRoomAvg ? `${Math.min(room.currentRound, avgTargetCount)}/${avgTargetCount}` : room.currentRound}
+                  {isRoomAvg
+                    ? `${Math.min(myCompletedCount + (myAllDone ? 0 : 1), avgTargetCount)}/${avgTargetCount}`
+                    : room.currentRound}
                 </span>
                 <span>·</span>
                 <button
@@ -2254,172 +2332,130 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     className="w-full px-4 py-2.5 rounded-xl text-center font-mono font-bold text-sm sm:text-base"
                     style={{ background: 'var(--rt-surface-soft)', border: 'var(--rt-border-subtle)', color: 'var(--rt-text)' }}
                   >
-                    {room.currentScramble}
+                    {isRoomAvg && !myAllDone && (
+                      <span className="inline-block mr-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-extrabold align-middle">
+                        #{Math.min(myCompletedCount + 1, avgTargetCount)}/{avgTargetCount}
+                      </span>
+                    )}
+                    {activeScramble}
                   </div>
 
                   {/* Huge Clean Timer Area */}
                   <div
-                    onPointerDown={draftSolve || meInRoom?.submittedCurrentRound ? undefined : handlePressDown}
-                    onPointerUp={draftSolve || meInRoom?.submittedCurrentRound ? undefined : handlePressUp}
+                    onPointerDown={myAllDone ? undefined : handlePressDown}
+                    onPointerUp={myAllDone ? undefined : handlePressUp}
                     className={`w-full py-6 md:py-10 text-center select-none touch-none flex-1 flex flex-col items-center justify-center ${
-                      draftSolve || meInRoom?.submittedCurrentRound ? '' : 'cursor-pointer'
+                      myAllDone ? '' : 'cursor-pointer'
                     }`}
                   >
                     <div
                       className={`text-7xl md:text-8xl font-mono font-extrabold tracking-tight tab-nums transition-colors ${
-                        draftSolve
-                          ? draftSolve.penalty === 'DNF'
-                            ? 'text-rose-600'
-                            : draftSolve.penalty === 'PLUS2'
-                              ? 'text-amber-600'
-                              : 'text-slate-900'
-                          : currentSubmittedSolve
-                            ? currentSubmittedSolve.penalty === 'DNF'
-                              ? 'text-rose-600'
-                              : currentSubmittedSolve.penalty === 'PLUS2'
-                                ? 'text-amber-600'
+                        phase === 'HOLDING'
+                          ? 'text-rose-500'
+                          : phase === 'READY'
+                            ? 'text-emerald-500'
+                            : phase === 'INSPECTING'
+                              ? 'text-amber-500'
+                              : phase === 'IDLE' && currentSubmittedSolve
+                                ? currentSubmittedSolve.penalty === 'DNF'
+                                  ? 'text-rose-600'
+                                  : currentSubmittedSolve.penalty === 'PLUS2'
+                                    ? 'text-amber-600'
+                                    : 'text-slate-900'
                                 : 'text-slate-900'
-                            : phase === 'HOLDING'
-                              ? 'text-rose-500'
-                              : phase === 'READY'
-                                ? 'text-emerald-500'
-                                : phase === 'INSPECTING'
-                                  ? 'text-amber-500'
-                                  : 'text-slate-900'
                       }`}
                     >
-                      {currentSubmittedSolve
-                        ? formatSolveDisplay(currentSubmittedSolve.effectiveMs, currentSubmittedSolve.penalty)
-                        : meInRoom?.submittedCurrentRound
-                          ? 'DONE'
-                          : draftSolve
-                            ? formatSolveDisplay(
-                                draftSolve.penalty === 'DNF'
-                                  ? null
-                                  : draftSolve.penalty === 'PLUS2'
-                                    ? draftSolve.rawMs + 2000
-                                    : draftSolve.rawMs,
-                                draftSolve.penalty
-                              )
-                            : phase === 'INSPECTING'
-                              ? `${Math.max(0, inspectionLeft)}`
-                              : formatMs(phase === 'HOLDING' || phase === 'READY' ? 0 : elapsedMs)}
+                      {phase === 'INSPECTING'
+                        ? `${Math.max(0, inspectionLeft)}`
+                        : phase === 'HOLDING' || phase === 'READY'
+                          ? formatMs(0)
+                          : phase === 'RUNNING'
+                            ? formatMs(elapsedMs)
+                            : currentSubmittedSolve
+                              ? formatSolveDisplay(currentSubmittedSolve.effectiveMs, currentSubmittedSolve.penalty)
+                              : myAllDone
+                                ? 'DONE'
+                                : formatMs(elapsedMs)}
                     </div>
 
-                    {draftSolve && !meInRoom?.submittedCurrentRound ? (
+                    {phase === 'IDLE' && currentSubmittedSolve && (
                       <div
-                        className="mt-4 flex flex-col items-center gap-2.5"
+                        className="mt-3 flex flex-wrap items-center justify-center gap-2"
                         onPointerDown={(e) => e.stopPropagation()}
+                        onPointerUp={(e) => e.stopPropagation()}
                       >
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          {draftSolve.rawMs > 0 && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => setDraftSolve((cur) => (cur ? { ...cur, penalty: 'OK' } : null))}
-                                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
-                                  draftSolve.penalty === 'OK'
-                                    ? 'bg-emerald-600 text-white border-emerald-600'
-                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                                }`}
-                              >
-                                OK
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDraftSolve((cur) =>
-                                    cur ? { ...cur, penalty: cur.penalty === 'PLUS2' ? 'OK' : 'PLUS2' } : null
-                                  )
-                                }
-                                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
-                                  draftSolve.penalty === 'PLUS2'
-                                    ? 'bg-amber-500 text-white border-amber-500'
-                                    : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'
-                                }`}
-                              >
-                                +2
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraftSolve((cur) =>
-                                cur
-                                  ? {
-                                      ...cur,
-                                      penalty: cur.rawMs === 0 ? 'DNF' : cur.penalty === 'DNF' ? 'OK' : 'DNF',
-                                    }
-                                  : null
-                              )
-                            }
-                            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
-                              draftSolve.penalty === 'DNF'
-                                ? 'bg-rose-600 text-white border-rose-600'
-                                : 'bg-white text-rose-600 border-rose-300 hover:bg-rose-50'
-                            }`}
-                          >
-                            DNF
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={submittingDraft}
-                            onClick={() => void submitOnlineSolve(draftSolve.rawMs, draftSolve.penalty)}
-                            className="neo-btn px-4 py-1.5 text-xs font-extrabold cursor-pointer"
-                            style={{
-                              background: 'var(--rt-accent)',
-                              color: 'var(--rt-accent-fg)',
-                              borderColor: 'transparent',
-                            }}
-                          >
-                            {submittingDraft ? 'Đang gửi...' : 'Gửi kết quả (Enter)'}
-                          </button>
-
-                          {draftSolve.rawMs === 0 && (
-                            <button
-                              type="button"
-                              disabled={submittingDraft}
-                              onClick={() => setDraftSolve(null)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-50 cursor-pointer"
-                            >
-                              Hủy
-                            </button>
-                          )}
-                        </div>
-                        <p className="text-[11px] font-medium text-slate-500">
-                          {draftSolve.rawMs === 0
-                            ? 'Xác nhận bỏ lượt (DNF) cho ván này hoặc bấm Hủy để tiếp tục giải.'
-                            : 'Kiểm tra +2 / DNF (phím 2 / D) rồi bấm Gửi kết quả (Enter)'}
-                        </p>
+                        <span className="text-[11px] font-bold text-slate-400">
+                          Ván #{currentSubmittedSolve.roundNumber}:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleUpdateSolvePenalty('OK');
+                          }}
+                          className={`px-3 py-1 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
+                            currentSubmittedSolve.penalty === 'OK'
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          OK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleUpdateSolvePenalty(
+                              currentSubmittedSolve.penalty === 'PLUS2' ? 'OK' : 'PLUS2'
+                            );
+                          }}
+                          className={`px-3 py-1 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
+                            currentSubmittedSolve.penalty === 'PLUS2'
+                              ? 'bg-amber-500 text-white border-amber-500'
+                              : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'
+                          }`}
+                        >
+                          +2
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleUpdateSolvePenalty(
+                              currentSubmittedSolve.penalty === 'DNF' ? 'OK' : 'DNF'
+                            );
+                          }}
+                          className={`px-3 py-1 rounded-lg text-xs font-extrabold border transition-colors cursor-pointer ${
+                            currentSubmittedSolve.penalty === 'DNF'
+                              ? 'bg-rose-600 text-white border-rose-600'
+                              : 'bg-white text-rose-600 border-rose-300 hover:bg-rose-50'
+                          }`}
+                        >
+                          DNF
+                        </button>
                       </div>
-                    ) : (
-                      <>
-                        <p className="text-xs font-medium text-slate-500 mt-3">
-                          {meInRoom?.submittedCurrentRound
-                            ? 'Đã gửi kết quả · Đang chờ đối thủ hoàn thành...'
-                            : 'Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ'}
-                        </p>
-                        {canTimerRun && phase === 'IDLE' && (
-                          <button
-                            type="button"
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onPointerUp={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setDraftSolve({
-                                roundNumber: room.currentRound,
-                                rawMs: 0,
-                                penalty: 'DNF',
-                              });
-                            }}
-                            className="mt-3 px-3 py-1 rounded-lg text-[11px] font-extrabold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
-                          >
-                            Bỏ lượt (DNF)
-                          </button>
-                        )}
-                      </>
+                    )}
+
+                    <p className="text-xs font-medium text-slate-500 mt-3">
+                      {myAllDone
+                        ? isRoomAvg
+                          ? `Đã hoàn thành ${avgTargetCount}/${avgTargetCount} · Đang chờ đối thủ hoàn thành...`
+                          : 'Đã ghi kết quả · Đang chờ đối thủ hoàn thành...'
+                        : 'Nhấn Space / Chạm giữ 0.3s để bắt đầu Inspection 15s & bấm giờ'}
+                    </p>
+                    {canTimerRun && phase === 'IDLE' && (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onPointerUp={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void submitOnlineSolve(1, 'DNF');
+                        }}
+                        className="mt-2.5 px-3 py-1 rounded-lg text-[11px] font-extrabold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                      >
+                        Bỏ lượt (DNF)
+                      </button>
                     )}
                   </div>
 
@@ -2438,25 +2474,19 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                         <div className={`grid gap-1 ${avgTargetCount === 12 ? 'grid-cols-6' : 'grid-cols-5'}`}>
                           {Array.from({ length: avgTargetCount }, (_, idx) => idx).map((idx) => {
                             const r = room.rounds[idx];
-                            const isMyPendingSlot =
-                              !r &&
-                              pendingMyRoundSolve !== null &&
-                              idx === room.rounds.length;
+                            const local = activeAvgSolvesMap[idx + 1];
                             const eff = r
                               ? amIPlayer1
                                 ? r.p1EffectiveMs
                                 : r.p2EffectiveMs
-                              : isMyPendingSlot
-                                ? pendingMyRoundSolve.effectiveMs
-                                : undefined;
+                              : local?.effectiveMs;
                             const pen = r
                               ? amIPlayer1
                                 ? r.p1Penalty
                                 : r.p2Penalty
-                              : isMyPendingSlot
-                                ? pendingMyRoundSolve.penalty
-                                : 'OK';
-                            const hasValue = Boolean(r) || isMyPendingSlot;
+                              : local?.penalty ?? 'OK';
+                            const hasValue = Boolean(r) || Boolean(local);
+                            const isCurrentSlot = !hasValue && idx === myCompletedCount && !myAllDone;
                             const dropped =
                               myAo5Summary.count === avgTargetCount &&
                               (myAo5Summary.bestIndex === idx || myAo5Summary.worstIndex === idx);
@@ -2465,7 +2495,13 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                               <div
                                 key={idx}
                                 className={`px-1 py-0.5 rounded-lg font-mono text-[10px] font-bold text-center truncate ${
-                                  !hasValue ? 'bg-white/60 text-slate-400' : dropped ? 'bg-slate-200/80 text-slate-500 line-through' : 'bg-white text-slate-800 shadow-2xs'
+                                  !hasValue
+                                    ? isCurrentSlot
+                                      ? 'bg-emerald-100/90 text-emerald-700 ring-1 ring-emerald-400'
+                                      : 'bg-white/60 text-slate-400'
+                                    : dropped
+                                      ? 'bg-slate-200/80 text-slate-500 line-through'
+                                      : 'bg-white text-slate-800 shadow-2xs'
                                 }`}
                               >
                                 {dropped ? `(${txt})` : txt}
@@ -2487,17 +2523,28 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                         <div className={`grid gap-1 ${avgTargetCount === 12 ? 'grid-cols-6' : 'grid-cols-5'}`}>
                           {Array.from({ length: avgTargetCount }, (_, idx) => idx).map((idx) => {
                             const r = room.rounds[idx];
+                            const oppDoneHidden = !r && idx < oppCompletedCount;
                             const eff = r ? (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs) : undefined;
                             const pen = r ? (amIPlayer1 ? r.p2Penalty : r.p1Penalty) : 'OK';
                             const dropped =
                               oppAo5Summary.count === avgTargetCount &&
                               (oppAo5Summary.bestIndex === idx || oppAo5Summary.worstIndex === idx);
-                            const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
+                            const txt = r
+                              ? formatSolveDisplay(eff ?? null, pen)
+                              : oppDoneHidden
+                                ? '✓'
+                                : `#${idx + 1}`;
                             return (
                               <div
                                 key={idx}
                                 className={`px-1 py-0.5 rounded-lg font-mono text-[10px] font-bold text-center truncate ${
-                                  !r ? 'bg-white/60 text-slate-400' : dropped ? 'bg-slate-200/80 text-slate-500 line-through' : 'bg-white text-slate-800 shadow-2xs'
+                                  !r
+                                    ? oppDoneHidden
+                                      ? 'bg-indigo-100 text-indigo-600'
+                                      : 'bg-white/60 text-slate-400'
+                                    : dropped
+                                      ? 'bg-slate-200/80 text-slate-500 line-through'
+                                      : 'bg-white text-slate-800 shadow-2xs'
                                 }`}
                               >
                                 {dropped ? `(${txt})` : txt}
@@ -2511,7 +2558,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
 
                   {/* Compact CubeNet 2D Preview */}
                   <div className={`transition-opacity duration-200 ${isSolvingFocus ? 'opacity-20' : 'opacity-100'}`}>
-                    <CubeNet2D scramble={room.currentScramble} stickerSize={10} />
+                    <CubeNet2D scramble={activeScramble} stickerSize={10} />
                   </div>
                 </div>
               )}
