@@ -16,43 +16,48 @@ export interface WcaAo5Summary {
 }
 
 /**
- * Evaluates a sequence of up to 5 solve effective times (null = DNF)
- * following official WCA Regulations 9f8 (trimmed mean of 5) & 9f9 (max 1 DNF).
+ * Evaluates a sequence of up to N (5 or 12) solve effective times (null = DNF)
+ * following official WCA Regulations 9f8 (trimmed mean: drop 1 best & 1 worst) & 9f9 (max 1 DNF).
  */
-export function evaluateWcaAo5(times: (number | null)[]): WcaAo5Summary {
-  const slice = times.slice(0, 5);
+export function evaluateWcaAverage(times: (number | null)[], size: 5 | 12 = 5): WcaAo5Summary {
+  const slice = times.slice(0, size);
   const count = slice.length;
   const validValues = slice.filter((t): t is number => t !== null);
   const bestSingleMs = validValues.length > 0 ? Math.min(...validValues) : null;
+  const middleCount = size - 2;
 
   let bpaMs: number | null = null;
   let bpaDnf = false;
   let wpaMs: number | null = null;
   let wpaDnf = false;
 
-  // After 4 solves: compute BPA (best possible Ao5) & WPA (worst possible Ao5)
-  if (count === 4) {
+  // After (size - 1) solves: compute BPA (best possible) & WPA (worst possible)
+  if (count === size - 1) {
     const dnfCount = slice.filter((t) => t === null).length;
-    const sorted4 = slice
+    const sortedPrev = slice
       .map((t) => (t === null ? Number.MAX_SAFE_INTEGER : t))
       .sort((a, b) => a - b);
 
-    // BPA: 5th solve is faster than or equal to best -> drops 5th (best) & worst of 4 -> average of sorted4[0..2]
+    // BPA: final solve is fastest -> drops final (best) & worst of previous -> average of sortedPrev[0..size-3]
     if (dnfCount >= 2) {
       bpaDnf = true;
     } else {
-      bpaMs = Math.round((sorted4[0] + sorted4[1] + sorted4[2]) / 3);
+      let sum = 0;
+      for (let i = 0; i < middleCount; i++) sum += sortedPrev[i];
+      bpaMs = Math.round(sum / middleCount);
     }
 
-    // WPA: 5th solve is DNF -> drops best of 4 & 5th (DNF) -> average of sorted4[1..3]
+    // WPA: final solve is DNF -> drops best of previous & final (DNF) -> average of sortedPrev[1..size-2]
     if (dnfCount >= 1) {
       wpaDnf = true;
     } else {
-      wpaMs = Math.round((sorted4[1] + sorted4[2] + sorted4[3]) / 3);
+      let sum = 0;
+      for (let i = 1; i <= middleCount; i++) sum += sortedPrev[i];
+      wpaMs = Math.round(sum / middleCount);
     }
   }
 
-  if (count < 5) {
+  if (count < size) {
     return {
       count,
       ao5Ms: null,
@@ -75,12 +80,12 @@ export function evaluateWcaAo5(times: (number | null)[]): WcaAo5Summary {
   indexed.sort((a, b) => a.sortVal - b.sortVal);
 
   const bestIndex = indexed[0].idx;
-  const worstIndex = indexed[4].idx;
+  const worstIndex = indexed[size - 1].idx;
   const dnfCount = slice.filter((t) => t === null).length;
 
   if (dnfCount > 1) {
     return {
-      count: 5,
+      count: size,
       ao5Ms: null,
       isDnf: true,
       bestIndex,
@@ -93,9 +98,11 @@ export function evaluateWcaAo5(times: (number | null)[]): WcaAo5Summary {
     };
   }
 
-  const ao5Ms = Math.round((indexed[1].sortVal + indexed[2].sortVal + indexed[3].sortVal) / 3);
+  let sum = 0;
+  for (let i = 1; i <= middleCount; i++) sum += indexed[i].sortVal;
+  const ao5Ms = Math.round(sum / middleCount);
   return {
-    count: 5,
+    count: size,
     ao5Ms,
     isDnf: false,
     bestIndex,
@@ -108,6 +115,10 @@ export function evaluateWcaAo5(times: (number | null)[]): WcaAo5Summary {
   };
 }
 
+export function evaluateWcaAo5(times: (number | null)[]): WcaAo5Summary {
+  return evaluateWcaAverage(times, 5);
+}
+
 export interface WcaAo5MatchResult {
   winner: 'p1' | 'p2' | 'draw';
   reason: 'ao5' | 'best_single' | 'draw';
@@ -116,16 +127,17 @@ export interface WcaAo5MatchResult {
 }
 
 /**
- * Resolves a 5-solve head-to-head Ao5 match using official WCA rules:
- * 1) Lower valid Ao5 wins (any valid Ao5 beats DNF).
- * 2) Tie-breaker (WCA 9j/9f): lower Best Single among the 5 solves wins.
+ * Resolves a head-to-head Ao5 or Ao12 match using official WCA rules:
+ * 1) Lower valid average wins (any valid average beats DNF).
+ * 2) Tie-breaker (WCA 9j/9f): lower Best Single among the solves wins.
  */
-export function resolveWcaAo5Match(
+export function resolveWcaAverageMatch(
   p1Times: (number | null)[],
-  p2Times: (number | null)[]
+  p2Times: (number | null)[],
+  size: 5 | 12 = 5
 ): WcaAo5MatchResult {
-  const p1 = evaluateWcaAo5(p1Times);
-  const p2 = evaluateWcaAo5(p2Times);
+  const p1 = evaluateWcaAverage(p1Times, size);
+  const p2 = evaluateWcaAverage(p2Times, size);
 
   if (p1.ao5Ms !== null && (p2.ao5Ms === null || p1.ao5Ms < p2.ao5Ms)) {
     return { winner: 'p1', reason: 'ao5', p1, p2 };
@@ -143,6 +155,13 @@ export function resolveWcaAo5Match(
   }
 
   return { winner: 'draw', reason: 'draw', p1, p2 };
+}
+
+export function resolveWcaAo5Match(
+  p1Times: (number | null)[],
+  p2Times: (number | null)[]
+): WcaAo5MatchResult {
+  return resolveWcaAverageMatch(p1Times, p2Times, 5);
 }
 
 export function formatAo5Value(ao5Ms: number | null, isDnf: boolean): string {

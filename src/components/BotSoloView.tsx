@@ -10,7 +10,7 @@ import {
 import { CubeNet2D } from './CubeNet2D';
 import { useWcaTimer } from '../hooks/useWcaTimer';
 import { api } from '../lib/api';
-import { evaluateWcaAo5, formatAo5Value, resolveWcaAo5Match } from '../lib/ao5Utils';
+import { evaluateWcaAverage, formatAo5Value, resolveWcaAverageMatch } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay, generateScramble3x3 } from '../lib/cubeEngine';
 import {
   generateBotRoundPlan,
@@ -284,14 +284,15 @@ export function BotSoloView({ user }: BotSoloViewProps) {
     } else if (format === 'BO5' && (nextPlayerScore >= 3 || nextBotScore >= 3)) {
       isDone = true;
       overallWinner = nextPlayerScore >= 3 ? 'player' : 'bot';
-    } else if (format === 'AO5' && nextRounds.length >= 5) {
+    } else if ((format === 'AO5' && nextRounds.length >= 5) || (format === 'AO12' && nextRounds.length >= 12)) {
       isDone = true;
-      const ao5Res = resolveWcaAo5Match(
+      const aoRes = resolveWcaAverageMatch(
         nextRounds.map((r) => r.playerEffectiveMs),
-        nextRounds.map((r) => r.botEffectiveMs)
+        nextRounds.map((r) => r.botEffectiveMs),
+        format === 'AO12' ? 12 : 5
       );
       overallWinner =
-        ao5Res.winner === 'p1' ? 'player' : ao5Res.winner === 'p2' ? 'bot' : 'draw';
+        aoRes.winner === 'p1' ? 'player' : aoRes.winner === 'p2' ? 'bot' : 'draw';
     }
 
     if (isDone) {
@@ -376,13 +377,17 @@ export function BotSoloView({ user }: BotSoloViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [draftSolve, confirmPlayerSolve]);
 
+  const isAvgFormat = format === 'AO5' || format === 'AO12';
+  const avgTargetCount: 5 | 12 = format === 'AO12' ? 12 : 5;
+  const avgLabel = format === 'AO12' ? 'Ao12' : 'Ao5';
+
   const playerAo5 = useMemo(
-    () => (format === 'AO5' ? evaluateWcaAo5(rounds.map((r) => r.playerEffectiveMs)) : null),
-    [format, rounds]
+    () => (isAvgFormat ? evaluateWcaAverage(rounds.map((r) => r.playerEffectiveMs), avgTargetCount) : null),
+    [isAvgFormat, rounds, avgTargetCount]
   );
   const botAo5 = useMemo(
-    () => (format === 'AO5' ? evaluateWcaAo5(rounds.map((r) => r.botEffectiveMs)) : null),
-    [format, rounds]
+    () => (isAvgFormat ? evaluateWcaAverage(rounds.map((r) => r.botEffectiveMs), avgTargetCount) : null),
+    [isAvgFormat, rounds, avgTargetCount]
   );
 
   const isSolvingFocus = phase === 'RUNNING' || phase === 'INSPECTING';
@@ -482,12 +487,13 @@ export function BotSoloView({ user }: BotSoloViewProps) {
           <div className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
             CHỌN THỂ THỨC THI ĐẤU
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {(
               [
                 { id: 'FIRST_TO_5', label: 'First to 5', sub: 'Chạm 5 điểm' },
                 { id: 'BO5', label: 'BO5', sub: 'Chạm 3 điểm' },
                 { id: 'AO5', label: 'Ao5 WCA', sub: 'Trung bình 5 ván' },
+                { id: 'AO12', label: 'Ao12 WCA', sub: 'Trung bình 12 ván' },
               ] as const
             ).map((opt) => {
               const active = format === opt.id;
@@ -565,7 +571,7 @@ export function BotSoloView({ user }: BotSoloViewProps) {
               {user?.displayName || 'Bạn'}
             </div>
             <div className="text-3xl font-mono font-black my-0.5" style={{ color: 'var(--rt-text)' }}>
-              {format === 'AO5' && playerAo5?.count === 5
+              {isAvgFormat && playerAo5?.count === avgTargetCount
                 ? formatAo5Value(playerAo5.ao5Ms, playerAo5.isDnf)
                 : playerScore}
             </div>
@@ -594,7 +600,7 @@ export function BotSoloView({ user }: BotSoloViewProps) {
               </span>
             </div>
             <div className="text-3xl font-mono font-black my-0.5" style={{ color: 'var(--rt-text)' }}>
-              {format === 'AO5' && botAo5?.count === 5
+              {isAvgFormat && botAo5?.count === avgTargetCount
                 ? formatAo5Value(botAo5.ao5Ms, botAo5.isDnf)
                 : botScore}
             </div>
@@ -664,9 +670,9 @@ export function BotSoloView({ user }: BotSoloViewProps) {
                 ? `${botProfile.name} (${botProfile.tierLabel}) chiến thắng!`
                 : 'Trận đấu hòa!'}
           </h3>
-          {format === 'AO5' && playerAo5 && botAo5 ? (
+          {isAvgFormat && playerAo5 && botAo5 ? (
             <p className="text-sm font-mono font-bold" style={{ color: 'var(--rt-text-muted)' }}>
-              Ao5: {formatAo5Value(playerAo5.ao5Ms, playerAo5.isDnf)} vs{' '}
+              {avgLabel}: {formatAo5Value(playerAo5.ao5Ms, playerAo5.isDnf)} vs{' '}
               {formatAo5Value(botAo5.ao5Ms, botAo5.isDnf)}
             </p>
           ) : (

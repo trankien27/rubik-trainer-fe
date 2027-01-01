@@ -1,7 +1,7 @@
 import type { SolvePenalty } from '../types/api';
 
 export type SoloBotId = 'sub25' | 'sub20' | 'sub15';
-export type BotMatchFormat = 'FIRST_TO_5' | 'BO5' | 'AO5';
+export type BotMatchFormat = 'FIRST_TO_5' | 'BO5' | 'AO5' | 'AO12';
 export type BotPhase = 'SCRAMBLING' | 'INSPECTING' | 'SOLVING' | 'REVIEWING' | 'DONE';
 
 export interface SoloBotProfile {
@@ -146,6 +146,9 @@ function isPressureRound(ctx: BotRoundContext): boolean {
   }
   if (ctx.format === 'BO5') {
     return ctx.botScore >= 2 || ctx.playerScore >= 2;
+  }
+  if (ctx.format === 'AO12') {
+    return ctx.roundNumber >= 10;
   }
   // AO5
   return ctx.roundNumber >= 4;

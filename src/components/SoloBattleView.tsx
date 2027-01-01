@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useRealtime } from '../contexts/RealtimeContext';
-import { evaluateWcaAo5, formatAo5Value } from '../lib/ao5Utils';
+import { evaluateWcaAverage, formatAo5Value } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay } from '../lib/cubeEngine';
 import { copyShareCardToClipboard, downloadShareCard } from '../lib/shareCard';
 import { playBeep } from '../lib/sound';
@@ -42,6 +42,7 @@ import type {
   FriendItemDto,
   MatchHistoryDto,
   SoloChatMessage,
+  SoloMatchFormat,
   SoloRoomSnapshot,
   SolvePenalty,
   UserDto,
@@ -88,7 +89,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const [soloMode, setSoloMode] = useState<'online' | 'bot' | 'local'>(() => (user || initialWatchCode ? 'online' : 'bot'));
   const [room, setRoom] = useState<SoloRoomSnapshot | null>(null);
   const [isSpectator, setIsSpectator] = useState(false);
-  const [format, setFormat] = useState<'FIRST_TO_5' | 'BO5' | 'AO5'>('FIRST_TO_5');
+  const [format, setFormat] = useState<SoloMatchFormat>('FIRST_TO_5');
   const [joinCode, setJoinCode] = useState(() => initialWatchCode ?? '');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -125,7 +126,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const [unreadChat, setUnreadChat] = useState(0);
 
   // Rematch state
-  const [rematchFormat, setRematchFormat] = useState<'FIRST_TO_5' | 'BO5' | 'AO5'>('FIRST_TO_5');
+  const [rematchFormat, setRematchFormat] = useState<SoloMatchFormat>('FIRST_TO_5');
   const [rematchBusy, setRematchBusy] = useState(false);
 
   // Friends & online invites state
@@ -356,7 +357,9 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
         (!room.hostUserId && room.player1?.userId.toLowerCase() === user.id.toLowerCase()))
   );
 
-  const isRoomAo5 = room?.format === 'AO5';
+  const isRoomAvg = room?.format === 'AO5' || room?.format === 'AO12';
+  const avgTargetCount: 5 | 12 = room?.format === 'AO12' ? 12 : 5;
+  const avgLabel = room?.format === 'AO12' ? 'Ao12' : 'Ao5';
   const amIPlayer1 = Boolean(room && user && room.player1?.userId === user.id);
   const currentSubmittedSolve =
     room &&
@@ -371,15 +374,21 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
   const pendingMyRoundSolve =
     room && currentSubmittedSolve && !hasCurrentRoundInRounds ? currentSubmittedSolve : null;
   const myAo5Summary =
-    isRoomAo5 && room
-      ? evaluateWcaAo5([
-          ...room.rounds.map((r) => (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs)),
-          ...(pendingMyRoundSolve ? [pendingMyRoundSolve.effectiveMs] : []),
-        ])
+    isRoomAvg && room
+      ? evaluateWcaAverage(
+          [
+            ...room.rounds.map((r) => (amIPlayer1 ? r.p1EffectiveMs : r.p2EffectiveMs)),
+            ...(pendingMyRoundSolve ? [pendingMyRoundSolve.effectiveMs] : []),
+          ],
+          avgTargetCount
+        )
       : null;
   const oppAo5Summary =
-    isRoomAo5 && room
-      ? evaluateWcaAo5(room.rounds.map((r) => (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs)))
+    isRoomAvg && room
+      ? evaluateWcaAverage(
+          room.rounds.map((r) => (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs)),
+          avgTargetCount
+        )
       : null;
   const myAo5FinishedMs = room ? (amIPlayer1 ? room.p1Ao5Ms : room.p2Ao5Ms) : null;
   const oppAo5FinishedMs = room ? (amIPlayer1 ? room.p2Ao5Ms : room.p1Ao5Ms) : null;
@@ -540,7 +549,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
     }
   }, []);
 
-  const handleUpdateRoomFormat = useCallback(async (nextFormat: 'FIRST_TO_5' | 'BO5' | 'AO5') => {
+  const handleUpdateRoomFormat = useCallback(async (nextFormat: SoloMatchFormat) => {
     const activeRoom = roomRef.current;
     if (!activeRoom || !connRef.current) return;
     setError(null);
@@ -1022,18 +1031,19 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                 <label className="block text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
                   Chọn thể thức thi đấu
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
                     { id: 'FIRST_TO_5', label: 'First to 5', sub: 'Chạm 5 điểm' },
                     { id: 'BO5', label: 'BO5', sub: 'Chạm 3 điểm' },
                     { id: 'AO5', label: 'Ao5 WCA', sub: 'Trung bình 5 ván' },
+                    { id: 'AO12', label: 'Ao12 WCA', sub: 'Trung bình 12 ván' },
                   ].map((opt) => {
                     const active = format === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => setFormat(opt.id as 'FIRST_TO_5' | 'BO5' | 'AO5')}
+                        onClick={() => setFormat(opt.id as SoloMatchFormat)}
                         className="p-3 rounded-xl text-left cursor-pointer transition-all"
                         style={
                           active
@@ -1221,6 +1231,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                   { id: 'FIRST_TO_5', label: 'First to 5' },
                   { id: 'BO5', label: 'BO5 (Chạm 3)' },
                   { id: 'AO5', label: 'Ao5 (WCA 5 ván)' },
+                  { id: 'AO12', label: 'Ao12 (WCA 12 ván)' },
                 ] as const).map((opt) => {
                   const active = room.format === opt.id;
                   return (
@@ -1855,26 +1866,26 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
             <div className="flex flex-col items-center text-center order-first sm:order-none w-full sm:w-auto">
               <div className="font-mono text-2xl sm:text-3xl font-black text-slate-900 tab-nums leading-none">
                 <span className="text-emerald-600">
-                  {isRoomAo5 && myAo5Summary
-                    ? myAo5Summary.count === 5
-                      ? formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)
-                      : `${myAo5Summary.count}/5`
+                  {isRoomAvg && myAo5Summary
+                    ? myAo5Summary.count === avgTargetCount
+                      ? formatAo5Value(myAo5FinishedMs ?? myAo5Summary.ao5Ms, myAo5Summary.isDnf)
+                      : `${myAo5Summary.count}/${avgTargetCount}`
                     : meInRoom?.score ?? 0}
                 </span>
                 <span className="mx-2 text-slate-300">—</span>
                 <span className="text-indigo-600">
-                  {isRoomAo5 && oppAo5Summary
-                    ? oppAo5Summary.count === 5
-                      ? formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)
-                      : `${oppAo5Summary.count}/5`
+                  {isRoomAvg && oppAo5Summary
+                    ? oppAo5Summary.count === avgTargetCount
+                      ? formatAo5Value(oppAo5FinishedMs ?? oppAo5Summary.ao5Ms, oppAo5Summary.isDnf)
+                      : `${oppAo5Summary.count}/${avgTargetCount}`
                     : opponentInRoom?.score ?? 0}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 mt-1 text-[10.5px] font-bold text-slate-500">
                 <span>
                   {(room.matchNumber ?? 1) > 1 ? `Trận #${room.matchNumber} · ` : ''}
-                  {isRoomAo5 ? 'Ao5 WCA' : room.format.replaceAll('_', ' ')} · Ván{' '}
-                  {isRoomAo5 ? `${Math.min(room.currentRound, 5)}/5` : room.currentRound}
+                  {isRoomAvg ? `${avgLabel} WCA` : room.format.replaceAll('_', ' ')} · Ván{' '}
+                  {isRoomAvg ? `${Math.min(room.currentRound, avgTargetCount)}/${avgTargetCount}` : room.currentRound}
                 </span>
                 <span>·</span>
                 <button
@@ -2094,10 +2105,10 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                           ? 'Trận đấu hòa!'
                           : 'Bạn đã thua trận này'}
                     </h3>
-                    {room.format === 'AO5' && myAo5Summary && oppAo5Summary && (
+                    {isRoomAvg && myAo5Summary && oppAo5Summary && (
                       <p className="text-base font-mono font-extrabold tab-nums" style={{ color: 'var(--rt-accent)' }}>
-                        Ao5: {formatAo5Value(myAo5FinishedMs, myAo5Summary.isDnf)} vs{' '}
-                        {formatAo5Value(oppAo5FinishedMs, oppAo5Summary.isDnf)}
+                        {avgLabel}: {formatAo5Value(myAo5FinishedMs ?? myAo5Summary.ao5Ms, myAo5Summary.isDnf)} vs{' '}
+                        {formatAo5Value(oppAo5FinishedMs ?? oppAo5Summary.ao5Ms, oppAo5Summary.isDnf)}
                       </p>
                     )}
                   </div>
@@ -2123,7 +2134,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                         )}
 
                         <div className="flex items-center justify-center gap-1.5">
-                          {(['FIRST_TO_5', 'BO5', 'AO5'] as const).map((opt) => (
+                          {(['FIRST_TO_5', 'BO5', 'AO5', 'AO12'] as const).map((opt) => (
                             <button
                               key={opt}
                               type="button"
@@ -2371,20 +2382,20 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                     )}
                   </div>
 
-                  {/* Compact Ao5 Strip when format === AO5 */}
-                  {isRoomAo5 && myAo5Summary && oppAo5Summary && (
+                  {/* Compact Ao5 / Ao12 Strip when format === AO5 | AO12 */}
+                  {isRoomAvg && myAo5Summary && oppAo5Summary && (
                     <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div className="p-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/70 space-y-1">
                         <div className="flex items-center justify-between text-[10px] font-extrabold text-emerald-800">
                           <span>BẠN</span>
-                          {myAo5Summary.count === 4 && (
+                          {myAo5Summary.count === avgTargetCount - 1 && (
                             <span className="font-mono">
                               BPA {formatAo5Value(myAo5Summary.bpaMs, myAo5Summary.bpaDnf)} · WPA {formatAo5Value(myAo5Summary.wpaMs, myAo5Summary.wpaDnf)}
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-5 gap-1">
-                          {[0, 1, 2, 3, 4].map((idx) => {
+                        <div className={`grid gap-1 ${avgTargetCount === 12 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+                          {Array.from({ length: avgTargetCount }, (_, idx) => idx).map((idx) => {
                             const r = room.rounds[idx];
                             const isMyPendingSlot =
                               !r &&
@@ -2406,7 +2417,7 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                                 : 'OK';
                             const hasValue = Boolean(r) || isMyPendingSlot;
                             const dropped =
-                              myAo5Summary.count === 5 &&
+                              myAo5Summary.count === avgTargetCount &&
                               (myAo5Summary.bestIndex === idx || myAo5Summary.worstIndex === idx);
                             const txt = hasValue ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
                             return (
@@ -2426,19 +2437,19 @@ export function SoloBattleView({ user, onRequireLogin, initialWatchCode }: SoloB
                       <div className="p-2.5 rounded-2xl bg-indigo-50/80 border border-indigo-200/70 space-y-1">
                         <div className="flex items-center justify-between text-[10px] font-extrabold text-indigo-800">
                           <span>ĐỐI THỦ</span>
-                          {oppAo5Summary.count === 4 && (
+                          {oppAo5Summary.count === avgTargetCount - 1 && (
                             <span className="font-mono">
                               BPA {formatAo5Value(oppAo5Summary.bpaMs, oppAo5Summary.bpaDnf)} · WPA {formatAo5Value(oppAo5Summary.wpaMs, oppAo5Summary.wpaDnf)}
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-5 gap-1">
-                          {[0, 1, 2, 3, 4].map((idx) => {
+                        <div className={`grid gap-1 ${avgTargetCount === 12 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+                          {Array.from({ length: avgTargetCount }, (_, idx) => idx).map((idx) => {
                             const r = room.rounds[idx];
                             const eff = r ? (amIPlayer1 ? r.p2EffectiveMs : r.p1EffectiveMs) : undefined;
                             const pen = r ? (amIPlayer1 ? r.p2Penalty : r.p1Penalty) : 'OK';
                             const dropped =
-                              oppAo5Summary.count === 5 &&
+                              oppAo5Summary.count === avgTargetCount &&
                               (oppAo5Summary.bestIndex === idx || oppAo5Summary.worstIndex === idx);
                             const txt = r ? formatSolveDisplay(eff ?? null, pen) : `#${idx + 1}`;
                             return (

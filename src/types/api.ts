@@ -128,9 +128,11 @@ export interface SoloChatMessage {
   sentAtUtc: string;
 }
 
+export type SoloMatchFormat = 'FIRST_TO_5' | 'BO5' | 'AO5' | 'AO12';
+
 export interface SoloRoomInvite {
   roomCode: string;
-  format: 'FIRST_TO_5' | 'BO5' | 'AO5';
+  format: SoloMatchFormat;
   fromUserId: string;
   fromDisplayName: string;
   sentAtUtc: string;
@@ -143,7 +145,7 @@ export interface SoloSpectatorView {
 
 export interface SoloRoomSnapshot {
   roomCode: string;
-  format: 'FIRST_TO_5' | 'BO5' | 'AO5';
+  format: SoloMatchFormat;
   status: 'WAITING' | 'IN_PROGRESS' | 'FINISHED';
   currentRound: number;
   currentScramble: string;

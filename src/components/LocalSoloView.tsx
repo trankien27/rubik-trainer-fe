@@ -18,11 +18,11 @@ import {
 } from 'lucide-react';
 import { CubeNet2D } from './CubeNet2D';
 import { useDualWcaTimer, type DualPlayerTimerState } from '../hooks/useDualWcaTimer';
-import { evaluateWcaAo5, formatAo5Value, resolveWcaAo5Match } from '../lib/ao5Utils';
+import { evaluateWcaAverage, formatAo5Value, resolveWcaAverageMatch } from '../lib/ao5Utils';
 import { formatMs, formatSolveDisplay, generateScramble3x3 } from '../lib/cubeEngine';
 import type { SolvePenalty, UserDto } from '../types/api';
 
-type LocalFormat = 'FIRST_TO_5' | 'BO5' | 'AO5' | 'FREE';
+type LocalFormat = 'FIRST_TO_5' | 'BO5' | 'AO5' | 'AO12' | 'FREE';
 type PlayMode = 'SIMULTANEOUS' | 'TURN_BASED';
 
 interface KeyPreset {
@@ -213,21 +213,22 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
     } else if (format === 'BO5' && (nextP1Score >= 3 || nextP2Score >= 3)) {
       finished = true;
       finalWinner = nextP1Score >= 3 ? 'p1' : 'p2';
-    } else if (format === 'AO5' && nextRounds.length >= 5) {
+    } else if ((format === 'AO5' && nextRounds.length >= 5) || (format === 'AO12' && nextRounds.length >= 12)) {
       finished = true;
-      const ao5Result = resolveWcaAo5Match(
+      const aoResult = resolveWcaAverageMatch(
         nextRounds.map((r) => r.p1EffectiveMs),
-        nextRounds.map((r) => r.p2EffectiveMs)
+        nextRounds.map((r) => r.p2EffectiveMs),
+        format === 'AO12' ? 12 : 5
       );
-      ao5P1 = ao5Result.p1.ao5Ms;
-      ao5P2 = ao5Result.p2.ao5Ms;
-      ao5P1Dnf = ao5Result.p1.isDnf;
-      ao5P2Dnf = ao5Result.p2.isDnf;
-      winReason = ao5Result.reason;
+      ao5P1 = aoResult.p1.ao5Ms;
+      ao5P2 = aoResult.p2.ao5Ms;
+      ao5P1Dnf = aoResult.p1.isDnf;
+      ao5P2Dnf = aoResult.p2.isDnf;
+      winReason = aoResult.reason;
       setP1Ao5Ms(ao5P1);
       setP2Ao5Ms(ao5P2);
-      setAo5WinReason(ao5Result.reason);
-      finalWinner = ao5Result.winner;
+      setAo5WinReason(aoResult.reason);
+      finalWinner = aoResult.winner;
     }
 
     if (finished && finalWinner) {
@@ -364,7 +365,9 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
         ? 'BO5 (Chạm 3)'
         : format === 'AO5'
           ? 'Ao5 Battle'
-          : 'Tự do';
+          : format === 'AO12'
+            ? 'Ao12 Battle'
+            : 'Tự do';
 
   if (!matchActive) {
     return (
@@ -439,12 +442,13 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
               <label className="block text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--rt-text-muted)' }}>
                 CHỌN THỂ THỨC THI ĐẤU
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {(
                   [
                     { id: 'FIRST_TO_5', label: 'First to 5', sub: 'Chạm 5 điểm' },
                     { id: 'BO5', label: 'BO5', sub: 'Chạm 3 điểm' },
                     { id: 'AO5', label: 'Ao5 WCA', sub: 'TB 5 ván' },
+                    { id: 'AO12', label: 'Ao12 WCA', sub: 'TB 12 ván' },
                     { id: 'FREE', label: 'Tự do', sub: 'Không giới hạn' },
                   ] as const
                 ).map((opt) => {
@@ -478,9 +482,11 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                   );
                 })}
               </div>
-              {format === 'AO5' && (
+              {(format === 'AO5' || format === 'AO12') && (
                 <p className="text-[11px] font-medium pt-0.5" style={{ color: 'var(--rt-text-muted)' }}>
-                  Chuẩn WCA: Đấu đủ 5 ván, bỏ 1 nhanh nhất &amp; 1 chậm nhất, lấy trung bình 3 ván giữa (hòa Ao5 xét Best Single).
+                  {format === 'AO12'
+                    ? 'Chuẩn WCA: Đấu đủ 12 ván, bỏ 1 nhanh nhất & 1 chậm nhất, lấy trung bình 10 ván giữa (hòa Ao12 xét Best Single).'
+                    : 'Chuẩn WCA: Đấu đủ 5 ván, bỏ 1 nhanh nhất & 1 chậm nhất, lấy trung bình 3 ván giữa (hòa Ao5 xét Best Single).'}
                 </p>
               )}
             </div>
@@ -652,7 +658,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                   <span style={{ color: 'var(--rt-text)' }}>
                     {m.p1Name}{' '}
                     <strong className="font-mono text-sm mx-1">
-                      {m.format === 'AO5'
+                      {m.format === 'AO5' || m.format === 'AO12'
                         ? `${formatAo5Value(m.p1Ao5Ms, Boolean(m.p1Ao5Dnf))} vs ${formatAo5Value(m.p2Ao5Ms, Boolean(m.p2Ao5Dnf))}`
                         : `${m.p1Score} - ${m.p2Score}`}
                     </strong>{' '}
@@ -681,9 +687,11 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
   const diffMs =
     bothDone && p1EffMs !== null && p2EffMs !== null ? Math.abs(p1EffMs - p2EffMs) : null;
 
-  const isAo5 = format === 'AO5';
-  const p1Ao5Summary = isAo5 ? evaluateWcaAo5(rounds.map((r) => r.p1EffectiveMs)) : null;
-  const p2Ao5Summary = isAo5 ? evaluateWcaAo5(rounds.map((r) => r.p2EffectiveMs)) : null;
+  const isAo5 = format === 'AO5' || format === 'AO12';
+  const avgTargetCount: 5 | 12 = format === 'AO12' ? 12 : 5;
+  const avgLabel = format === 'AO12' ? 'Ao12' : 'Ao5';
+  const p1Ao5Summary = isAo5 ? evaluateWcaAverage(rounds.map((r) => r.p1EffectiveMs), avgTargetCount) : null;
+  const p2Ao5Summary = isAo5 ? evaluateWcaAverage(rounds.map((r) => r.p2EffectiveMs), avgTargetCount) : null;
 
   return (
     <div className="space-y-3 md:space-y-4">
@@ -696,8 +704,8 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
           {isAo5 ? (
             <span className="px-2.5 py-1 rounded-lg bg-[#fef08a] border-2 border-zinc-900 font-mono font-black text-xs tab-nums">
               {matchFinished
-                ? `Ao5: ${formatAo5Value(p1Ao5Ms, Boolean(p1Ao5Summary?.isDnf))} vs ${formatAo5Value(p2Ao5Ms, Boolean(p2Ao5Summary?.isDnf))}`
-                : `WCA Ao5 • Ván ${Math.min(currentRound, 5)}/5`}
+                ? `${avgLabel}: ${formatAo5Value(p1Ao5Ms, Boolean(p1Ao5Summary?.isDnf))} vs ${formatAo5Value(p2Ao5Ms, Boolean(p2Ao5Summary?.isDnf))}`
+                : `WCA ${avgLabel} • Ván ${Math.min(currentRound, avgTargetCount)}/${avgTargetCount}`}
             </span>
           ) : (
             <span className="font-mono font-black text-xl px-1 tab-nums">
@@ -753,18 +761,18 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
               <div className="flex items-center justify-between gap-2 text-xs font-black">
                 <span className="truncate">{row.name}</span>
                 <span className="font-mono tab-nums">
-                  {row.summary.count === 5
-                    ? `Ao5: ${formatAo5Value(row.summary.ao5Ms, row.summary.isDnf)}`
-                    : row.summary.count === 4
+                  {row.summary.count === avgTargetCount
+                    ? `${avgLabel}: ${formatAo5Value(row.summary.ao5Ms, row.summary.isDnf)}`
+                    : row.summary.count === avgTargetCount - 1
                       ? `BPA: ${formatAo5Value(row.summary.bpaMs, row.summary.bpaDnf)} • WPA: ${formatAo5Value(row.summary.wpaMs, row.summary.wpaDnf)}`
-                      : `${row.summary.count}/5 ván`}
+                      : `${row.summary.count}/${avgTargetCount} ván`}
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-1">
-                {[0, 1, 2, 3, 4].map((idx) => {
+              <div className={`grid gap-1 ${avgTargetCount === 12 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+                {Array.from({ length: avgTargetCount }, (_, idx) => idx).map((idx) => {
                   const rec = rounds[idx];
                   const isDropped =
-                    row.summary.count === 5 &&
+                    row.summary.count === avgTargetCount &&
                     (row.summary.bestIndex === idx || row.summary.worstIndex === idx);
                   const eff = rec ? (row.side === 'p1' ? rec.p1EffectiveMs : rec.p2EffectiveMs) : undefined;
                   const pen = rec ? (row.side === 'p1' ? rec.p1Penalty : rec.p2Penalty) : 'OK';
@@ -779,7 +787,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                             ? 'bg-zinc-200 text-zinc-500 line-through'
                             : 'bg-white text-zinc-900'
                       }`}
-                      title={isDropped ? 'Ván bị bỏ (Best/Worst theo luật WCA Ao5)' : undefined}
+                      title={isDropped ? `Ván bị bỏ (Best/Worst theo luật WCA ${avgLabel})` : undefined}
                     >
                       {isDropped ? `(${text})` : text}
                     </div>
@@ -808,7 +816,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                 {formatAo5Value(p1Ao5Ms, p1Ao5Summary.isDnf)} vs {formatAo5Value(p2Ao5Ms, p2Ao5Summary.isDnf)}
               </div>
               <p className="text-xs font-bold text-zinc-700">
-                Chuẩn WCA Ao5: bỏ 1 ván nhanh nhất &amp; 1 ván chậm nhất, tính trung bình 3 ván giữa.
+                Chuẩn WCA {avgLabel}: bỏ 1 ván nhanh nhất &amp; 1 ván chậm nhất, tính trung bình {avgTargetCount - 2} ván giữa.
               </p>
               {ao5WinReason === 'best_single' && (
                 <p className="text-xs font-black text-[#1d4ed8]">
@@ -1009,9 +1017,9 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
               <div className="text-sm font-black">
                 {isAo5 ? (
                   <>
-                    ✅ Hoàn thành ván #{currentRound}/5
+                    ✅ Hoàn thành ván #{currentRound}/{avgTargetCount}
                     <span className="block text-[11px] font-bold text-zinc-700">
-                      Kiểm tra +2 / DNF cho 2 bên rồi bấm tiếp tục để ghi nhận vào chuỗi Ao5 (không cộng điểm từng ván).
+                      Kiểm tra +2 / DNF cho 2 bên rồi bấm tiếp tục để ghi nhận vào chuỗi {avgLabel} (không cộng điểm từng ván).
                     </span>
                   </>
                 ) : (
@@ -1031,7 +1039,7 @@ export function LocalSoloView({ user }: LocalSoloViewProps) {
                 onClick={commitRoundAndContinue}
                 className="neo-btn bg-[#3b82f6] text-white px-5 py-2.5 text-xs flex items-center gap-1.5"
               >
-                {isAo5 && currentRound >= 5 ? 'Chốt ván 5/5 & Tính Ao5 (Space)' : 'Ván tiếp theo (Space)'}{' '}
+                {isAo5 && currentRound >= avgTargetCount ? `Chốt ván ${avgTargetCount}/${avgTargetCount} & Tính ${avgLabel} (Space)` : 'Ván tiếp theo (Space)'}{' '}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
