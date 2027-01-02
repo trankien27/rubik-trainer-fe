@@ -159,7 +159,7 @@ export function TimerView({
   const [cubePreviewMode, setCubePreviewMode] = useState<'2d' | '3d'>('2d');
   const [newSessionName, setNewSessionName] = useState('');
   const [addingSession, setAddingSession] = useState(false);
-  const [rightPanelTab, setRightPanelTab] = useState<'ranking' | 'history'>('ranking');
+  const [inspectorTab, setInspectorTab] = useState<'none' | 'history' | 'ranking' | 'charts' | 'cube'>('none');
   const [rankMetric, setRankMetric] = useState<'solves' | 'ao5' | 'ao12' | 'single'>('solves');
   const [rankEntries, setRankEntries] = useState<GlobalLeaderboardEntryDto[]>([]);
   const [rankLoading, setRankLoading] = useState(false);
@@ -167,7 +167,16 @@ export function TimerView({
   const [rankReloadKey, setRankReloadKey] = useState(0);
 
   useEffect(() => {
-    if (rightPanelTab !== 'ranking') return;
+    if (inspectorTab === 'none') return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInspectorTab('none');
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [inspectorTab]);
+
+  useEffect(() => {
+    if (inspectorTab !== 'ranking') return;
     let cancelled = false;
     setRankLoading(true);
     setRankError(null);
@@ -188,8 +197,8 @@ export function TimerView({
     return () => {
       cancelled = true;
     };
-  }, [rightPanelTab, rankMetric, solves.length, rankReloadKey]);
-  const [showMobileCube, setShowMobileCube] = useState(false);
+  }, [inspectorTab, rankMetric, solves.length, rankReloadKey]);
+
   const [lastSplitsMs, setLastSplitsMs] = useState<number[] | null>(null);
   const [pbBanner, setPbBanner] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'downloaded'>('idle');
@@ -212,7 +221,7 @@ export function TimerView({
   } = useWcaTimer({
     inspectionEnabled,
     soundEnabled,
-    disabled: Boolean(tagModalSolve) || settingsOpen,
+    disabled: Boolean(tagModalSolve) || settingsOpen || inspectorTab !== 'none',
     phaseCount: cfopSplitEnabled ? 4 : 1,
     onFinish: (rawMs, penalty, splits, inspectionUsedMs) => {
       if (splits && splits.length === 4) {
@@ -339,7 +348,6 @@ export function TimerView({
     }));
   }, [solves]);
 
-  // Adaptive Sub-X Time Distribution buckets (auto-scales for fast vs beginner cubers)
   const timeDistribution = useMemo(() => {
     const valid = solves
       .map((s) => s.effectiveMs)
@@ -434,979 +442,943 @@ export function TimerView({
         (!latestSolve.ollCaseId || !latestSolve.pllCaseId)
     );
 
+  const toggleInspector = (tab: 'history' | 'ranking' | 'charts' | 'cube') => {
+    setInspectorTab((prev) => (prev === tab ? 'none' : tab));
+  };
+
   return (
-    <div className="space-y-3.5">
-      {/* Unified Single-Surface Workspace separated by pure whitespace */}
-      <div className="neo-card overflow-hidden">
-        {/* Row 1: Large Centered Scramble Bar */}
-        <div
-          className={`px-4 sm:px-6 pt-4 pb-2 grid grid-cols-[auto_1fr_auto] items-center gap-3 transition-opacity duration-200 ${
-            isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
-          }`}
-        >
-          <span
-            className="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0"
-            style={{ backgroundColor: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
-          >
-            3x3x3
+    <div className="flex-1 flex flex-col justify-between items-center min-h-[calc(100vh-8.5rem)] py-2 sm:py-4 select-none relative">
+      {/* 1. TOP ZEN SCRAMBLE AREA (Frameless, centered, airy) */}
+      <div
+        className={`w-full max-w-3xl mx-auto text-center space-y-3 transition-opacity duration-200 ${
+          isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-500/10 text-zinc-600">
+            3×3×3 WCA
           </span>
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-zinc-500/8 text-zinc-500">
+            15s: {inspectionEnabled ? 'Bật' : 'Tắt'}
+          </span>
+          {cfopSplitEnabled && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-900 text-white">
+              CFOP 4 Pha
+            </span>
+          )}
+          {ghostMode !== 'off' && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-zinc-500/8 text-zinc-500">
+              Pace: {ghostMode.toUpperCase()}
+            </span>
+          )}
+          {hideTimeWhileSolving && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-zinc-500/8 text-zinc-500 inline-flex items-center gap-1">
+              <EyeOff className="w-3 h-3" /> Ẩn giờ
+            </span>
+          )}
+          {isGuest && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-zinc-500/8 text-zinc-500">
+              Khách
+            </span>
+          )}
 
-          <p
-            key={scramble}
-            className="rt-scramble-enter font-mono font-semibold text-base sm:text-xl md:text-2xl tracking-wide text-zinc-900 select-all leading-relaxed text-center px-2"
-          >
-            {scramble}
-          </p>
-
-          <div className="flex items-center gap-1.5 shrink-0 justify-self-end">
-            <button
-              type="button"
-              onClick={() => setShowMobileCube(true)}
-              className="lg:hidden neo-btn bg-white min-h-[38px] min-w-[38px] px-2.5 py-2 text-xs flex items-center justify-center gap-1"
-              title="Xem mô phỏng Scramble"
-              aria-label="Xem mô phỏng Scramble"
-            >
-              <Grid2x2 className="w-4 h-4" />
-            </button>
+          <div className="inline-flex items-center gap-1 ml-1">
             <button
               type="button"
               onClick={onNewScramble}
-              className="neo-btn bg-white min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 px-2.5 py-2 sm:py-1.5 text-xs flex items-center justify-center gap-1.5"
+              className="px-2.5 py-1 rounded-full text-xs font-medium text-zinc-500 hover:text-zinc-900 hover:bg-zinc-500/10 transition-colors inline-flex items-center gap-1 cursor-pointer"
               title="Tráo mới"
               aria-label="Tráo mới"
             >
               <span key={scramble} className="rt-spin-once inline-flex">
-                <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5" />
               </span>
               <span className="hidden sm:inline">Tráo mới</span>
             </button>
+
+            <div className="relative" data-settings-popover>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((v) => !v)}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors inline-flex items-center gap-1 cursor-pointer ${
+                  settingsOpen
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-500/10'
+                }`}
+                title="Cài đặt đồng hồ"
+                aria-label="Cài đặt đồng hồ"
+                aria-expanded={settingsOpen}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Cài đặt</span>
+              </button>
+
+              {settingsOpen && (
+                <div
+                  className="rt-modal-enter origin-top-right neo-card absolute right-0 top-9 z-30 w-72 p-4 space-y-3 text-left cursor-default shadow-2xl"
+                  style={{ backgroundColor: 'var(--rt-surface-strong)' }}
+                >
+                  <div className="flex items-center justify-between pb-1.5 border-b border-zinc-200/70">
+                    <span className="text-xs font-semibold">Cài đặt Timer</span>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(false)}
+                      aria-label="Đóng cài đặt"
+                      className="p-1.5 rounded-lg hover:bg-zinc-500/10 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Switch: Inspection 15s */}
+                  <div className="flex items-center justify-between gap-3 py-0.5">
+                    <span className="flex items-center gap-2 text-xs font-medium">
+                      <TimerIcon className="w-3.5 h-3.5 text-zinc-500" /> Inspection 15s
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Bật tắt Inspection 15 giây"
+                      aria-checked={inspectionEnabled}
+                      onClick={() => setInspectionEnabled((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                        inspectionEnabled ? 'bg-zinc-900' : 'bg-zinc-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                          inspectionEnabled ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Switch: CFOP 4 Pha */}
+                  <div className="flex items-center justify-between gap-3 py-0.5">
+                    <span className="flex items-center gap-2 text-xs font-medium">
+                      <Layers className="w-3.5 h-3.5 text-zinc-500" /> Tách CFOP 4 Pha
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Bật tắt Tách CFOP 4 Pha"
+                      aria-checked={cfopSplitEnabled}
+                      onClick={() => setCfopSplitEnabled((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                        cfopSplitEnabled ? 'bg-zinc-900' : 'bg-zinc-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                          cfopSplitEnabled ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Switch: Hide time while solving */}
+                  <div className="flex items-center justify-between gap-3 py-0.5">
+                    <span className="flex items-center gap-2 text-xs font-medium">
+                      <EyeOff className="w-3.5 h-3.5 text-zinc-500" /> Ẩn giờ khi giải
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Bật tắt Ẩn giờ khi giải"
+                      aria-checked={hideTimeWhileSolving}
+                      onClick={toggleHideTime}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                        hideTimeWhileSolving ? 'bg-zinc-900' : 'bg-zinc-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                          hideTimeWhileSolving ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Switch: Sound */}
+                  <div className="flex items-center justify-between gap-3 py-0.5">
+                    <span className="flex items-center gap-2 text-xs font-medium">
+                      {soundEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5 text-zinc-500" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5 text-zinc-500" />
+                      )}
+                      Âm báo (8s / 12s / PB)
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Bật tắt Âm báo"
+                      aria-checked={soundEnabled}
+                      onClick={() => setSoundEnabled((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                        soundEnabled ? 'bg-zinc-900' : 'bg-zinc-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                          soundEnabled ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Segmented Pill: Pace / Target Bar */}
+                  <div className="pt-2 border-t border-zinc-200/70 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-xs font-medium">
+                        <Gauge className="w-3.5 h-3.5 text-zinc-500" /> Đua mốc (Pace)
+                      </span>
+                      <div className="inline-flex p-0.5 rounded-lg bg-zinc-500/10 gap-0.5">
+                        {(
+                          [
+                            { id: 'off', label: 'Tắt' },
+                            { id: 'ao5', label: 'Ao5' },
+                            { id: 'pb', label: 'PB' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setGhostMode(opt.id)}
+                            className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                              ghostMode === opt.id
+                                ? 'bg-zinc-900 text-white shadow-xs'
+                                : 'text-zinc-600 hover:bg-white/60'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Row 2: Main 2-Column Split (8 cols Timer + Stats | 4 cols BXH / Phiên) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          {/* LEFT (8 cols): Timer Stage + Seamless Hairline 4-Stat Strip */}
-          <div className="lg:col-span-8 flex flex-col justify-between min-w-0">
-            <div
-              className={`p-5 sm:p-7 md:p-9 flex flex-col items-center justify-between flex-1 min-h-[300px] md:min-h-[360px] select-none relative ${
-                pbBanner ? 'rt-pb-celebrate' : ''
-              }`}
-            >
-            {/* Minimal Top Row: Subtle active-mode summary + 1 Settings button */}
-            <div
-              className={`w-full flex items-center justify-between gap-2 transition-opacity ${
-                isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-zinc-500">
-                <span className="px-2 py-0.5 rounded-full bg-zinc-500/10">
-                  15s: {inspectionEnabled ? 'Bật' : 'Tắt'}
-                </span>
-                {cfopSplitEnabled && (
-                  <span
-                    className="px-2 py-0.5 rounded-full font-bold"
-                    style={{ backgroundColor: 'var(--rt-accent-soft)', color: 'var(--rt-accent)' }}
-                  >
-                    CFOP 4 Pha
-                  </span>
-                )}
-                {ghostMode !== 'off' && (
-                  <span className="px-2 py-0.5 rounded-full bg-zinc-500/10">
-                    Đua mốc: {ghostMode.toUpperCase()}
-                  </span>
-                )}
-                {hideTimeWhileSolving && (
-                  <span className="px-2 py-0.5 rounded-full bg-zinc-500/10 flex items-center gap-1">
-                    <EyeOff className="w-3 h-3" /> Ẩn giờ
-                  </span>
-                )}
-                {isGuest && (
-                  <span className="px-2 py-0.5 rounded-full bg-zinc-500/10">Chế độ Khách</span>
-                )}
-              </div>
+        {/* Large Centered Airy Scramble */}
+        <p
+          key={scramble}
+          className="rt-scramble-enter font-mono font-medium text-lg sm:text-xl md:text-2xl tracking-wide text-zinc-900 select-all leading-relaxed px-2"
+        >
+          {scramble}
+        </p>
+      </div>
 
-              <div className="relative" data-settings-popover>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen((v) => !v)}
-                  className={`neo-btn min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 px-2.5 py-1.5 text-xs flex items-center justify-center gap-1.5 ${
-                    settingsOpen ? 'bg-indigo-600 text-white' : 'bg-white text-zinc-700'
-                  }`}
-                  title="Cài đặt đồng hồ"
-                  aria-label="Cài đặt đồng hồ"
-                  aria-expanded={settingsOpen}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Cài đặt</span>
-                </button>
-
-                {settingsOpen && (
-                  <div
-                    className="rt-modal-enter origin-top-right neo-card absolute right-0 top-10 z-30 w-72 p-4 space-y-3 text-left cursor-default shadow-xl"
-                    style={{ backgroundColor: 'var(--rt-surface-strong)' }}
-                  >
-                    <div className="flex items-center justify-between pb-1 border-b border-zinc-200/70">
-                      <span className="text-xs font-black">Cài đặt Timer</span>
-                      <button
-                        type="button"
-                        onClick={() => setSettingsOpen(false)}
-                        aria-label="Đóng cài đặt"
-                        className="p-1.5 rounded-lg hover:bg-zinc-200/60 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {/* Switch: Inspection 15s */}
-                    <div className="flex items-center justify-between gap-3 py-0.5">
-                      <span className="flex items-center gap-2 text-xs font-bold">
-                        <TimerIcon className="w-3.5 h-3.5 text-zinc-500" /> Inspection 15s
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label="Bật tắt Inspection 15 giây"
-                        aria-checked={inspectionEnabled}
-                        onClick={() => setInspectionEnabled((v) => !v)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                          inspectionEnabled ? 'bg-indigo-600' : 'bg-zinc-300'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                            inspectionEnabled ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Switch: CFOP 4 Pha */}
-                    <div className="flex items-center justify-between gap-3 py-0.5">
-                      <span className="flex items-center gap-2 text-xs font-bold">
-                        <Layers className="w-3.5 h-3.5 text-zinc-500" /> Tách CFOP 4 Pha
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label="Bật tắt Tách CFOP 4 Pha"
-                        aria-checked={cfopSplitEnabled}
-                        onClick={() => setCfopSplitEnabled((v) => !v)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                          cfopSplitEnabled ? 'bg-indigo-600' : 'bg-zinc-300'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                            cfopSplitEnabled ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Switch: Hide time while solving */}
-                    <div className="flex items-center justify-between gap-3 py-0.5">
-                      <span className="flex items-center gap-2 text-xs font-bold">
-                        <EyeOff className="w-3.5 h-3.5 text-zinc-500" /> Ẩn giờ khi giải
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label="Bật tắt Ẩn giờ khi giải"
-                        aria-checked={hideTimeWhileSolving}
-                        onClick={toggleHideTime}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                          hideTimeWhileSolving ? 'bg-indigo-600' : 'bg-zinc-300'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                            hideTimeWhileSolving ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Switch: Sound */}
-                    <div className="flex items-center justify-between gap-3 py-0.5">
-                      <span className="flex items-center gap-2 text-xs font-bold">
-                        {soundEnabled ? (
-                          <Volume2 className="w-3.5 h-3.5 text-zinc-500" />
-                        ) : (
-                          <VolumeX className="w-3.5 h-3.5 text-zinc-500" />
-                        )}
-                        Âm báo (8s / 12s / PB)
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label="Bật tắt Âm báo"
-                        aria-checked={soundEnabled}
-                        onClick={() => setSoundEnabled((v) => !v)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                          soundEnabled ? 'bg-indigo-600' : 'bg-zinc-300'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                            soundEnabled ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Segmented Pill: Pace / Target Bar */}
-                    <div className="pt-1.5 border-t border-zinc-200/70 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 text-xs font-bold">
-                          <Gauge className="w-3.5 h-3.5 text-zinc-500" /> Đua mốc (Pace)
-                        </span>
-                        <div className="inline-flex p-0.5 rounded-lg bg-zinc-500/10 gap-0.5">
-                          {(
-                            [
-                              { id: 'off', label: 'Tắt' },
-                              { id: 'ao5', label: 'Ao5' },
-                              { id: 'pb', label: 'PB' },
-                            ] as const
-                          ).map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setGhostMode(opt.id)}
-                              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                                ghostMode === opt.id
-                                  ? 'bg-indigo-600 text-white shadow-xs'
-                                  : 'text-zinc-600 hover:bg-white/60'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-zinc-500 leading-snug">
-                        Thanh tiến độ chạy theo mốc Ao5 hoặc PB Single để biết lượt này đang sub hay quá mốc.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {pbBanner && !isFocusHidden && (
-              <div className="rt-micro-pop mt-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 text-xs font-black flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> {pbBanner}
-              </div>
-            )}
-
-            {/* Big Centered Readout */}
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Khu vực bấm đồng hồ Rubik"
-              onPointerDown={() => handlePressDown()}
-              onPointerUp={() => handlePressUp()}
-              className="py-6 md:py-10 text-center flex-1 flex flex-col items-center justify-center w-full touch-none cursor-pointer focus:outline-none"
-            >
-              {cfopSplitEnabled && phase === 'RUNNING' && (
-                <div className="mb-3 flex items-center gap-1.5">
-                  {CFOP_PHASE_META.map((p, idx) => {
-                    const active = splitMarksMs.length === idx;
-                    const done = splitMarksMs.length > idx;
-                    return (
-                      <span
-                        key={p.key}
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-black transition-all ${
-                          active
-                            ? 'bg-indigo-600 text-white scale-105'
-                            : done
-                              ? 'bg-emerald-500/20 text-emerald-700'
-                              : 'bg-zinc-500/10 text-zinc-500'
-                        }`}
-                      >
-                        {p.label}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div
-                className={`app-timer-glow font-black leading-none transition-[color,transform] duration-150 ${timerColor} ${
-                  phase === 'HOLDING'
-                    ? 'scale-[0.975]'
-                    : phase === 'READY'
-                      ? 'rt-ready-pop'
-                      : ''
-                } ${
-                  phase === 'RUNNING' && hideTimeWhileSolving
-                    ? 'text-4xl sm:text-5xl md:text-6xl tracking-tight text-zinc-400 animate-pulse'
-                    : 'text-7xl sm:text-8xl md:text-9xl font-mono tab-nums'
-                }`}
-              >
-                {mainDisplay}
-              </div>
-
-              {phase === 'RUNNING' && !hideTimeWhileSolving && ghostTargetMs && ghostTargetMs > 0 && (
-                <div className="w-full max-w-sm mt-5 space-y-1">
-                  <div className="h-1.5 w-full rounded-full bg-zinc-500/15 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-75"
-                      style={{
-                        width: `${Math.min(100, ghostRatio * 100)}%`,
-                        backgroundColor: ghostBarColor,
-                      }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-[10px] font-mono font-bold text-zinc-500">
-                    <span>Mốc {ghostMode.toUpperCase()}: {formatMs(ghostTargetMs)}</span>
-                    <span style={{ color: ghostBarColor }}>
-                      {ghostRatio <= 1 ? `Đang sub-${ghostMode.toUpperCase()}` : `+${formatMs(elapsedMs - ghostTargetMs)}`}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <p className="text-xs font-semibold text-zinc-500 mt-4">
-                {phase === 'IDLE' &&
-                  (inspectionEnabled
-                    ? 'Chạm / Space bắt đầu 15s Inspection • Giữ 0.3s để sẵn sàng'
-                    : 'Giữ Space / Chạm 0.3s (Đỏ → Xanh), thả ra để chạy')}
-                {phase === 'INSPECTING' && 'Đang quan sát! Giữ 0.3s để bắt đầu giải'}
-                {phase === 'HOLDING' && 'Tiếp tục giữ...'}
-                {phase === 'READY' && 'SẴN SÀNG! Thả tay để bắt đầu'}
-                {phase === 'RUNNING' &&
-                  (cfopSplitEnabled && splitMarksMs.length < 3
-                    ? `Chạm / Space chốt pha ${CFOP_PHASE_META[splitMarksMs.length].label} (${splitMarksMs.length + 1}/4)`
-                    : 'Đang giải — Chạm bất kỳ để dừng')}
-              </p>
-            </div>
-
-            {/* Clean Unified Bottom Action Strip */}
-            <div
-              key={latestSolve?.id ?? 'empty'}
-              className={`rt-slide-up flex flex-wrap items-center justify-center gap-1.5 transition-opacity ${
-                isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
-              }`}
-            >
-              {latestSolve ? (
-                <>
-                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-500/8">
-                    {(['OK', 'PLUS2', 'DNF'] as SolvePenalty[]).map((p) => {
-                      const active = latestSolve.penalty === p;
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => onUpdatePenalty(latestSolve.id, p)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            active ? 'shadow-xs' : 'text-zinc-600 hover:bg-white/70'
-                          }`}
-                          style={
-                            active
-                              ? { backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }
-                              : undefined
-                          }
-                        >
-                          {p === 'PLUS2' ? '+2' : p}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {onTagSolveCombo && (
-                    <button
-                      type="button"
-                      onClick={() => setTagModalSolve(latestSolve)}
-                      className={`neo-btn px-2.5 py-1.5 text-xs flex items-center gap-1 ${
-                        latestSolve.ollCaseId && latestSolve.pllCaseId
-                          ? 'bg-indigo-600 text-white'
-                          : isLatestSlow
-                            ? 'bg-amber-400/90 text-zinc-900'
-                            : 'bg-white text-zinc-700'
-                      }`}
-                    >
-                      <Tag className="w-3.5 h-3.5" />
-                      {latestSolve.ollCaseId && latestSolve.pllCaseId
-                        ? `${OLL_BY_ID[latestSolve.ollCaseId]?.item.label ?? 'OLL'} + ${PLL_BY_ID[latestSolve.pllCaseId]?.item.label ?? 'PLL'}`
-                        : isLatestSlow
-                          ? 'Gắn OLL/PLL (chậm)'
-                          : 'OLL/PLL'}
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => void handleShare('copy')}
-                    className="neo-btn bg-white text-zinc-700 px-2.5 py-1.5 text-xs flex items-center gap-1"
-                    title="Xuất thẻ thành tích PNG"
-                  >
-                    {shareStatus !== 'idle' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        {shareStatus === 'copied' ? 'Đã copy' : 'Đã tải'}
-                      </>
-                    ) : (
-                      <>
-                        <Share2 className="w-3.5 h-3.5" /> Share
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onDeleteSolve(latestSolve.id)}
-                    className="neo-btn bg-white text-red-600 p-1.5"
-                    title="Xóa lượt vừa giải"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </>
-              ) : (
-                <span className="text-xs font-semibold text-zinc-500">
-                  Chạm hoặc bấm Space để bắt đầu lượt giải đầu tiên
-                </span>
-              )}
-            </div>
+      {/* 2. CENTER ZEN TIMER STAGE (Frameless, full-viewport focus) */}
+      <div className="w-full flex-1 flex flex-col items-center justify-center py-6 sm:py-10">
+        {pbBanner && !isFocusHidden && (
+          <div className="rt-micro-pop mb-4 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 text-xs font-semibold flex items-center gap-1.5 rt-pb-celebrate">
+            <Sparkles className="w-3.5 h-3.5" /> {pbBanner}
           </div>
+        )}
 
-          {/* Clean 4-Stat Strip (borderless) */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Khu vực bấm đồng hồ Rubik"
+          onPointerDown={() => handlePressDown()}
+          onPointerUp={() => handlePressUp()}
+          className="w-full max-w-3xl py-6 sm:py-10 flex flex-col items-center justify-center text-center touch-none cursor-pointer focus:outline-none"
+        >
+          {cfopSplitEnabled && phase === 'RUNNING' && (
+            <div className="mb-4 flex items-center gap-1.5">
+              {CFOP_PHASE_META.map((p, idx) => {
+                const active = splitMarksMs.length === idx;
+                const done = splitMarksMs.length > idx;
+                return (
+                  <span
+                    key={p.key}
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-all ${
+                      active
+                        ? 'bg-zinc-900 text-white scale-105'
+                        : done
+                          ? 'bg-emerald-500/20 text-emerald-700'
+                          : 'bg-zinc-500/10 text-zinc-500'
+                    }`}
+                  >
+                    {p.label}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
           <div
-            className={`grid grid-cols-4 transition-opacity duration-200 ${
-              isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
+            className={`app-timer-glow font-semibold tracking-tighter leading-none transition-[color,transform] duration-150 ${timerColor} ${
+              phase === 'HOLDING'
+                ? 'scale-[0.975]'
+                : phase === 'READY'
+                  ? 'rt-ready-pop'
+                  : ''
+            } ${
+              phase === 'RUNNING' && hideTimeWhileSolving
+                ? 'text-4xl sm:text-5xl md:text-6xl text-zinc-400 animate-pulse'
+                : 'text-[5.5rem] sm:text-[7.5rem] md:text-[9.5rem] font-mono tab-nums'
             }`}
           >
-            <div className="py-3 px-2 text-center">
-              <div className="text-[11px] font-medium text-zinc-500">Ao5</div>
-              <div className="font-mono text-lg sm:text-xl font-bold tab-nums mt-0.5">
-                {formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf)}
-              </div>
-              <div className="text-[10px] text-zinc-400 hidden sm:block">
-                Best {formatMs(stats.bestAo5Ms)}
-              </div>
-            </div>
-            <div className="py-3 px-2 text-center">
-              <div className="text-[11px] font-medium text-zinc-500">Ao12</div>
-              <div className="font-mono text-lg sm:text-xl font-bold tab-nums mt-0.5">
-                {formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf)}
-              </div>
-              <div className="text-[10px] text-zinc-400 hidden sm:block">
-                Best {formatMs(stats.bestAo12Ms)}
-              </div>
-            </div>
-            <div className="py-3 px-2 text-center">
-              <div className="text-[11px] font-medium text-zinc-500">Best</div>
-              <div className="font-mono text-lg sm:text-xl font-bold text-emerald-600 tab-nums mt-0.5">
-                {formatMs(stats.bestSingleMs)}
-              </div>
-              <div className="text-[10px] text-zinc-400 hidden sm:block">PB Single</div>
-            </div>
-            <div className="py-3 px-2 text-center">
-              <div className="text-[11px] font-medium text-zinc-500">Mean</div>
-              <div className="font-mono text-lg sm:text-xl font-bold tab-nums mt-0.5">
-                {formatMs(stats.meanMs)}
-              </div>
-              <div className="text-[10px] text-zinc-400 hidden sm:block">
-                {stats.totalSolves} lượt
-              </div>
-            </div>
+            {mainDisplay}
           </div>
 
-          {/* CFOP 4-Phase Diagnosis (Only shown when CFOP split mode recorded a solve) */}
-          {cfopDiagnosis && !isFocusHidden && (
-            <div className="p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold">
-                  <Layers className="w-4 h-4 text-zinc-500" />
-                  Phân tích 4 pha CFOP lượt vừa rồi
-                </div>
-                {cfopDiagnosis.bottleneck && onOpenHandbookCategory && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenHandbookCategory(cfopDiagnosis.bottleneck.handbookCat!)}
-                    className="neo-btn px-2.5 py-1 text-[11px] flex items-center gap-1"
-                    style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
-                  >
-                    Luyện {cfopDiagnosis.bottleneck.label} ngay <ArrowRight className="w-3 h-3" />
-                  </button>
-                )}
+          {phase === 'RUNNING' && !hideTimeWhileSolving && ghostTargetMs && ghostTargetMs > 0 && (
+            <div className="w-full max-w-sm mt-6 space-y-1">
+              <div className="h-1.5 w-full rounded-full bg-zinc-500/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-75"
+                  style={{
+                    width: `${Math.min(100, ghostRatio * 100)}%`,
+                    backgroundColor: ghostBarColor,
+                  }}
+                />
               </div>
-              <div className="h-2 w-full rounded-full overflow-hidden flex bg-zinc-500/15">
-                {cfopDiagnosis.items.map((item) => (
-                  <div
-                    key={item.key}
-                    style={{ width: `${Math.max(4, item.pct)}%`, backgroundColor: item.color }}
-                    title={`${item.label}: ${formatMs(item.ms)} (${item.pct}%)`}
-                  />
-                ))}
-              </div>
-              <div className="grid grid-cols-4 text-center">
-                {cfopDiagnosis.items.map((item) => (
-                  <div key={item.key} className="py-1 px-1.5">
-                    <div className="text-[10px] font-semibold" style={{ color: item.color }}>
-                      {item.label}
-                    </div>
-                    <div className="font-mono text-xs font-bold tab-nums">{formatMs(item.ms)}</div>
-                    <div className="text-[10px] text-zinc-500">
-                      {item.pct}% / {item.targetPct}%
-                    </div>
-                  </div>
-                ))}
+              <div className="flex justify-between text-[11px] font-mono font-medium text-zinc-500">
+                <span>Mốc {ghostMode.toUpperCase()}: {formatMs(ghostTargetMs)}</span>
+                <span style={{ color: ghostBarColor }}>
+                  {ghostRatio <= 1 ? `Đang sub-${ghostMode.toUpperCase()}` : `+${formatMs(elapsedMs - ghostTargetMs)}`}
+                </span>
               </div>
             </div>
           )}
+
+          <p className="text-xs sm:text-sm font-medium text-zinc-500 mt-5">
+            {phase === 'IDLE' &&
+              (inspectionEnabled
+                ? 'Chạm hoặc bấm Space để xem đề 15s · Giữ 0.3s để sẵn sàng'
+                : 'Giữ Space hoặc chạm 0.3s (Đỏ → Xanh), thả ra để chạy')}
+            {phase === 'INSPECTING' && 'Đang quan sát · Giữ 0.3s để bắt đầu giải'}
+            {phase === 'HOLDING' && 'Tiếp tục giữ...'}
+            {phase === 'READY' && 'Sẵn sàng · Thả tay để bắt đầu'}
+            {phase === 'RUNNING' &&
+              (cfopSplitEnabled && splitMarksMs.length < 3
+                ? `Chạm hoặc Space chốt pha ${CFOP_PHASE_META[splitMarksMs.length].label} (${splitMarksMs.length + 1}/4)`
+                : 'Đang giải · Chạm bất kỳ để dừng')}
+          </p>
         </div>
 
-        {/* RIGHT (4 cols): Compact Global Ranking (with toggle to Session History) */}
+        {/* Post-Solve Inline Pill Controls */}
         <div
-          className={`lg:col-span-4 p-4 lg:border-l border-zinc-200/80 flex flex-col min-h-[420px] lg:max-h-[490px] transition-opacity duration-200 ${
+          key={latestSolve?.id ?? 'empty'}
+          className={`rt-slide-up flex flex-wrap items-center justify-center gap-1.5 mt-1 min-h-[38px] transition-opacity duration-200 ${
             isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 mb-2.5">
-            <span className="text-xs font-black flex items-center gap-1.5">
-              {rightPanelTab === 'ranking' ? (
-                <>
-                  <Trophy className="w-3.5 h-3.5 text-amber-500" /> Bảng xếp hạng
-                </>
-              ) : (
-                <>
-                  <History className="w-3.5 h-3.5 text-zinc-500" /> Lịch sử phiên
-                </>
-              )}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setRightPanelTab('ranking')}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs sm:text-[11px] font-bold transition-colors cursor-pointer ${
-                  rightPanelTab === 'ranking'
-                    ? 'bg-zinc-900 text-white'
-                    : 'text-zinc-500 hover:bg-zinc-500/10'
-                }`}
-              >
-                BXH
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightPanelTab('history')}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-md text-xs sm:text-[11px] font-bold transition-colors cursor-pointer ${
-                  rightPanelTab === 'history'
-                    ? 'bg-zinc-900 text-white'
-                    : 'text-zinc-500 hover:bg-zinc-500/10'
-                }`}
-              >
-                Phiên ({solves.length})
-              </button>
-            </div>
-          </div>
-
-          {rightPanelTab === 'ranking' ? (
-            <div className="flex flex-col flex-1 min-h-0">
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-500/8 mb-2.5">
-                {(
-                  [
-                    { id: 'solves', label: 'Lượt' },
-                    { id: 'ao5', label: 'Ao5' },
-                    { id: 'ao12', label: 'Ao12' },
-                    { id: 'single', label: 'Single' },
-                  ] as const
-                ).map((tab) => {
-                  const active = rankMetric === tab.id;
+          {latestSolve && (
+            <>
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-zinc-500/8">
+                {(['OK', 'PLUS2', 'DNF'] as SolvePenalty[]).map((p) => {
+                  const active = latestSolve.penalty === p;
                   return (
                     <button
-                      key={tab.id}
+                      key={p}
                       type="button"
-                      onClick={() => setRankMetric(tab.id)}
-                      className={`py-2 sm:py-1.5 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                        active
-                          ? 'bg-white text-zinc-900 shadow-xs'
-                          : 'text-zinc-500 hover:text-zinc-800'
+                      onClick={() => onUpdatePenalty(latestSolve.id, p)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        active ? 'bg-zinc-900 text-white shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
                       }`}
                     >
-                      {tab.label}
+                      {p === 'PLUS2' ? '+2' : p}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="grid grid-cols-12 text-[10.5px] font-bold text-zinc-500 px-2 pb-1.5 border-b border-zinc-200">
-                <span className="col-span-2">#</span>
-                <span className="col-span-6">Cuber</span>
-                <span className="col-span-4 text-right">
-                  {rankMetric === 'solves'
-                    ? 'Số lượt'
-                    : rankMetric === 'ao5'
-                      ? 'Best Ao5'
-                      : rankMetric === 'ao12'
-                        ? 'Best Ao12'
-                        : 'Single'}
-                </span>
-              </div>
-
-              <div className="overflow-y-auto divide-y divide-zinc-200/60 flex-1 mt-1">
-                {rankLoading && rankEntries.length === 0 ? (
-                  <div className="py-14 text-center text-xs font-semibold text-zinc-400">
-                    Đang tải bảng xếp hạng...
-                  </div>
-                ) : rankError ? (
-                  <div className="py-12 px-3 text-center space-y-2.5">
-                    <p className="text-xs font-semibold text-zinc-500">{rankError}</p>
-                    <button
-                      type="button"
-                      onClick={() => setRankReloadKey((k) => k + 1)}
-                      className="neo-btn bg-white px-3 py-1.5 text-xs inline-flex items-center gap-1"
-                    >
-                      <RefreshCw className="w-3 h-3" /> Thử lại
-                    </button>
-                  </div>
-                ) : rankEntries.length === 0 ? (
-                  <div className="py-14 text-center text-xs font-semibold text-zinc-500">
-                    Chưa có dữ liệu xếp hạng.
-                  </div>
-                ) : (
-                  rankEntries.map((entry) => {
-                    const isTop1 = entry.rank === 1;
-                    const isTop2 = entry.rank === 2;
-                    const isTop3 = entry.rank === 3;
-                    const isMe =
-                      !isGuest &&
-                      playerName &&
-                      entry.displayName.toLowerCase() === playerName.toLowerCase();
-                    return (
-                      <div
-                        key={entry.userId}
-                        className={`grid grid-cols-12 items-center px-2 py-1.5 text-xs rounded-lg ${
-                          isMe ? 'bg-amber-500/12 font-bold' : 'hover:bg-zinc-500/8'
-                        }`}
-                      >
-                        <span
-                          className={`col-span-2 font-mono font-black ${
-                            isTop1
-                              ? 'text-amber-500'
-                              : isTop2
-                                ? 'text-slate-400'
-                                : isTop3
-                                  ? 'text-amber-700'
-                                  : 'text-zinc-500'
-                          }`}
-                        >
-                          #{entry.rank}
-                        </span>
-                        <div className="col-span-6 min-w-0 pr-1">
-                          <div className="truncate font-bold text-zinc-900">
-                            {entry.displayName}
-                          </div>
-                          {rankMetric !== 'solves' && (
-                            <div className="text-[10px] text-zinc-400 font-mono truncate">
-                              {entry.totalSolves.toLocaleString()} lượt
-                            </div>
-                          )}
-                        </div>
-                        <span className="col-span-4 text-right font-mono font-extrabold tab-nums text-zinc-900">
-                          {rankMetric === 'solves'
-                            ? `${entry.totalSolves.toLocaleString()}`
-                            : `${formatMs(entry.timeMs)}s`}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex items-center justify-between gap-1.5 mb-2.5">
-              <select
-                value={activeSessionId}
-                onChange={(e) => onSelectSession(e.target.value)}
-                className="neo-input text-xs py-1.5 flex-1 min-w-0"
-              >
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.solveCount})
-                  </option>
-                ))}
-              </select>
-              {!isGuest && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setAddingSession((v) => !v)}
-                    className="neo-btn bg-white p-1.5"
-                    title="Tạo session mới"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                  {sessions.length > 1 &&
-                    !sessions.find((s) => s.id === activeSessionId)?.isDefault && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSession(activeSessionId)}
-                        className="neo-btn bg-white text-red-600 p-1.5"
-                        title="Xóa session hiện tại"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                </>
-              )}
-            </div>
-
-            {addingSession && (
-              <form onSubmit={handleAddSession} className="flex gap-1.5 mb-2.5">
-                <input
-                  value={newSessionName}
-                  onChange={(e) => setNewSessionName(e.target.value)}
-                  placeholder="Tên session mới..."
-                  className="neo-input text-xs py-1 flex-1"
-                  autoFocus
-                />
+              {onTagSolveCombo && (
                 <button
-                  type="submit"
-                  className="neo-btn px-2.5 py-1 text-xs"
-                  style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+                  type="button"
+                  onClick={() => setTagModalSolve(latestSolve)}
+                  className={`neo-btn rounded-full px-3 py-1.5 text-xs flex items-center gap-1.5 ${
+                    latestSolve.ollCaseId && latestSolve.pllCaseId
+                      ? 'bg-zinc-900 text-white'
+                      : isLatestSlow
+                        ? 'bg-amber-50 text-amber-800 border-amber-300'
+                        : 'bg-white text-zinc-700'
+                  }`}
                 >
-                  Lưu
+                  <Tag className="w-3.5 h-3.5" />
+                  {latestSolve.ollCaseId && latestSolve.pllCaseId
+                    ? `${OLL_BY_ID[latestSolve.ollCaseId]?.item.label ?? 'OLL'} + ${PLL_BY_ID[latestSolve.pllCaseId]?.item.label ?? 'PLL'}`
+                    : isLatestSlow
+                      ? 'Gắn OLL/PLL (chậm)'
+                      : 'Gắn OLL/PLL'}
                 </button>
-              </form>
-            )}
-
-            <div className="grid grid-cols-12 text-[11px] font-bold text-zinc-500 px-2 pb-1.5 border-b border-zinc-200">
-              <span className="col-span-2">#</span>
-              <span className="col-span-4">Time</span>
-              <span className="col-span-3">Ao5</span>
-              <span className="col-span-3 text-right">Ao12</span>
-            </div>
-
-            <div className="overflow-y-auto divide-y divide-zinc-200/60 flex-1 mt-1">
-              {solves.length === 0 ? (
-                <div className="py-14 text-center text-xs font-semibold text-zinc-500">
-                  Chưa có lượt giải nào.
-                </div>
-              ) : (
-                solves.map((s, i) => {
-                  const num = solves.length - i;
-                  const isBest = stats.bestSingleMs !== null && s.effectiveMs === stats.bestSingleMs;
-                  return (
-                    <div
-                      key={s.id}
-                      className="grid grid-cols-12 items-center px-2 py-1.5 text-xs font-mono hover:bg-zinc-500/8 rounded-lg group"
-                    >
-                      <span className="col-span-2 text-zinc-500">#{num}</span>
-                      <span
-                        className={`col-span-4 font-bold tab-nums ${
-                          s.penalty === 'DNF'
-                            ? 'text-red-500'
-                            : isBest
-                              ? 'text-emerald-600'
-                              : 'text-zinc-900'
-                        }`}
-                      >
-                        {formatSolveDisplay(s.effectiveMs, s.penalty)}
-                      </span>
-                      <span className="col-span-3 tab-nums text-zinc-600">
-                        {formatAverageDisplay(s.ao5Ms, s.ao5Dnf)}
-                      </span>
-                      <div className="col-span-3 flex items-center justify-end gap-1">
-                        <span className="tab-nums text-zinc-500 group-hover:hidden">
-                          {formatAverageDisplay(s.ao12Ms, s.ao12Dnf)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteSolve(s.id)}
-                          className="hidden group-hover:inline-flex text-red-500 cursor-pointer"
-                          title="Xóa lượt này"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
               )}
-            </div>
-          </div>
+
+              <button
+                type="button"
+                onClick={() => void handleShare('copy')}
+                className="neo-btn rounded-full bg-white text-zinc-700 px-3 py-1.5 text-xs flex items-center gap-1.5"
+                title="Xuất thẻ thành tích PNG"
+              >
+                {shareStatus !== 'idle' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    {shareStatus === 'copied' ? 'Đã copy' : 'Đã tải'}
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5" /> Share
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onDeleteSolve(latestSolve.id)}
+                className="neo-btn rounded-full bg-white text-red-600 p-2"
+                title="Xóa lượt vừa giải"
+                aria-label="Xóa lượt vừa giải"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
           )}
         </div>
-      </div>
 
-      {/* Row 3: BOTTOM ROW (single top hairline separator) */}
-      <div
-        className={`grid grid-cols-1 lg:grid-cols-12 border-t border-zinc-200/80 items-stretch transition-opacity duration-200 ${
-          isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        {/* 1. Progress Trend Chart (5 cols) */}
-        <div className="lg:col-span-5 p-4 flex flex-col justify-between gap-2 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold flex items-center gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5 text-zinc-500" />
-              Biểu đồ tiến bộ (30 lượt gần nhất)
-            </span>
-            <div className="flex items-center gap-2.5 text-[11px] font-medium text-zinc-500">
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#3b82f6] inline-block" /> Single
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#ef4444] inline-block" /> Ao5
-              </span>
-            </div>
-          </div>
-
-          <div className="flex-1 flex flex-col justify-center">
-            {chartData.length >= 2 ? (
-              <Suspense
-                fallback={
-                  <div className="h-44 flex items-center justify-center text-xs font-medium text-zinc-500">
-                    Đang tải biểu đồ...
-                  </div>
-                }
-              >
-                <SolveTrendChart data={chartData} />
-              </Suspense>
-            ) : (
-              <div className="py-12 text-center text-xs font-medium text-zinc-400">
-                Giải ít nhất 2 lượt để hiển thị biểu đồ tiến bộ
+        {/* CFOP 4-Phase Diagnosis */}
+        {cfopDiagnosis && !isFocusHidden && (
+          <div className="rt-slide-up neo-card w-full max-w-2xl mt-4 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <Layers className="w-4 h-4 text-zinc-500" />
+                Phân tích 4 pha CFOP lượt vừa rồi
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* 2. Sub-X Time Distribution + Daily Ao5 Quick Bar (4 cols) */}
-        <div className="lg:col-span-4 p-4 flex flex-col justify-between gap-3.5 min-w-0">
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold">Phân bố ngưỡng thời gian</span>
-              <span className="text-[11px] font-medium text-zinc-500">
-                {timeDistribution.total} lượt hợp lệ
-              </span>
+              {cfopDiagnosis.bottleneck && onOpenHandbookCategory && (
+                <button
+                  type="button"
+                  onClick={() => onOpenHandbookCategory(cfopDiagnosis.bottleneck.handbookCat!)}
+                  className="neo-btn px-2.5 py-1 text-[11px] flex items-center gap-1"
+                  style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+                >
+                  Luyện {cfopDiagnosis.bottleneck.label} ngay <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
             </div>
-
-            <div className="space-y-2">
-              {timeDistribution.buckets.map((b) => (
-                <div key={b.label} className="grid grid-cols-12 items-center gap-2 text-xs">
-                  <span className="col-span-3 font-mono text-[11px] font-medium text-zinc-600">
-                    {b.label}
-                  </span>
-                  <div className="col-span-7 h-1.5 rounded-full bg-zinc-500/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: `${b.pct}%`, backgroundColor: b.color }}
-                    />
+            <div className="h-2 w-full rounded-full overflow-hidden flex bg-zinc-500/15">
+              {cfopDiagnosis.items.map((item) => (
+                <div
+                  key={item.key}
+                  style={{ width: `${Math.max(4, item.pct)}%`, backgroundColor: item.color }}
+                  title={`${item.label}: ${formatMs(item.ms)} (${item.pct}%)`}
+                />
+              ))}
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-center">
+              {cfopDiagnosis.items.map((item) => (
+                <div key={item.key} className="py-1.5">
+                  <div className="text-[11px] font-semibold" style={{ color: item.color }}>
+                    {item.label}
                   </div>
-                  <span className="col-span-2 font-mono text-[11px] font-medium text-zinc-500 text-right tab-nums">
-                    {b.pct}%
-                  </span>
+                  <div className="font-mono text-xs font-bold tab-nums">{formatMs(item.ms)}</div>
+                  <div className="text-[10px] text-zinc-500">
+                    {item.pct}% / {item.targetPct}%
+                  </div>
                 </div>
               ))}
             </div>
           </div>
+        )}
+      </div>
 
-          <div className="pt-3 flex items-center justify-between gap-2.5">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
-                Daily Ao5 hôm nay
-              </div>
-              <p className="text-[11px] text-zinc-500 leading-snug mt-0.5">
-                5 scramble chung toàn server · Đua BXH Ngày
-              </p>
+      {/* 3. BOTTOM HAIRLINE STAT BAR + FLOATING UTILITY DOCK */}
+      <div
+        className={`w-full max-w-2xl mx-auto space-y-4 transition-opacity duration-200 ${
+          isFocusHidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+      >
+        <div className="grid grid-cols-4 divide-x divide-zinc-200/80 border-y border-zinc-200/80 py-3">
+          <div className="px-2 text-center">
+            <div className="text-[11px] font-medium text-zinc-500">Ao5</div>
+            <div className="font-mono text-base sm:text-xl font-semibold tab-nums mt-0.5">
+              {formatAverageDisplay(stats.currentAo5Ms, stats.currentAo5Dnf)}
             </div>
-            {onOpenDaily && (
-              <button
-                type="button"
-                onClick={onOpenDaily}
-                className="neo-btn px-3 py-1.5 text-xs shrink-0 flex items-center gap-1"
-                style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
-              >
-                Giải ngay <ArrowRight className="w-3 h-3" />
-              </button>
-            )}
+            <div className="text-[10px] text-zinc-400 hidden sm:block">
+              Best {formatMs(stats.bestAo5Ms)}
+            </div>
+          </div>
+          <div className="px-2 text-center">
+            <div className="text-[11px] font-medium text-zinc-500">Ao12</div>
+            <div className="font-mono text-base sm:text-xl font-semibold tab-nums mt-0.5">
+              {formatAverageDisplay(stats.currentAo12Ms, stats.currentAo12Dnf)}
+            </div>
+            <div className="text-[10px] text-zinc-400 hidden sm:block">
+              Best {formatMs(stats.bestAo12Ms)}
+            </div>
+          </div>
+          <div className="px-2 text-center">
+            <div className="text-[11px] font-medium text-zinc-500">Best</div>
+            <div className="font-mono text-base sm:text-xl font-semibold text-emerald-600 tab-nums mt-0.5">
+              {formatMs(stats.bestSingleMs)}
+            </div>
+            <div className="text-[10px] text-zinc-400 hidden sm:block">PB Single</div>
+          </div>
+          <div className="px-2 text-center">
+            <div className="text-[11px] font-medium text-zinc-500">Mean</div>
+            <div className="font-mono text-base sm:text-xl font-semibold tab-nums mt-0.5">
+              {formatMs(stats.meanMs)}
+            </div>
+            <div className="text-[10px] text-zinc-400 hidden sm:block">
+              {stats.totalSolves} lượt
+            </div>
           </div>
         </div>
 
-        {/* 3. Always-Visible 2D / 3D Scramble Preview (3 cols) */}
-        <div className="hidden lg:flex lg:col-span-3 p-4 flex-col justify-between gap-2 min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold flex items-center gap-1.5">
-              <Box className="w-3.5 h-3.5 text-zinc-500" />
-              Mô phỏng Scramble
-            </span>
-            <div className="inline-flex gap-0.5 p-0.5 rounded-lg bg-zinc-500/10">
-              <button
-                type="button"
-                onClick={() => setCubePreviewMode('2d')}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
-                  cubePreviewMode === '2d' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
-                }`}
-              >
-                2D
-              </button>
-              <button
-                type="button"
-                onClick={() => setCubePreviewMode('3d')}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
-                  cubePreviewMode === '3d' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
-                }`}
-              >
-                3D
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 flex items-center justify-center">
-            {cubePreviewMode === '2d' ? (
-              <CubeNet2D scramble={scramble} stickerSize={15} />
-            ) : (
-              <div className="w-full">
-                <Suspense
-                  fallback={
-                    <div className="h-[220px] flex items-center justify-center text-xs font-medium text-zinc-500">
-                      Đang tải khối 3D...
-                    </div>
-                  }
-                >
-                  <Cube3DPreview algorithm={scramble} category="pll" mode="scramble" />
-                </Suspense>
-              </div>
-            )}
-          </div>
-
-          <div className="text-center text-[10.5px] font-medium text-zinc-500">
-            {cubePreviewMode === '2d' ? 'Trắng trên · Xanh lá trước' : 'Tua từng bước Scramble'}
-          </div>
+        {/* Floating Apple Utility Dock */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => toggleInspector('history')}
+            className={`neo-btn rounded-full px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+              inspectorTab === 'history' ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-700'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" /> Phiên ({solves.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleInspector('ranking')}
+            className={`neo-btn rounded-full px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+              inspectorTab === 'ranking' ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-700'
+            }`}
+          >
+            <Trophy className="w-3.5 h-3.5" /> BXH
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleInspector('charts')}
+            className={`neo-btn rounded-full px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+              inspectorTab === 'charts' ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-700'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" /> Biểu đồ
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleInspector('cube')}
+            className={`neo-btn rounded-full px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+              inspectorTab === 'cube' ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-700'
+            }`}
+          >
+            <Grid2x2 className="w-3.5 h-3.5" /> Mô phỏng 2D / 3D
+          </button>
+          {onOpenDaily && (
+            <button
+              type="button"
+              onClick={onOpenDaily}
+              className="neo-btn rounded-full bg-white text-zinc-700 px-3.5 py-2 text-xs flex items-center gap-1.5"
+            >
+              <Calendar className="w-3.5 h-3.5" /> Daily Ao5
+            </button>
+          )}
         </div>
       </div>
-      </div>
 
-      {/* Mobile Cube Popup */}
-      {showMobileCube && (
+      {/* 4. APPLE SLIDE-OVER RIGHT INSPECTOR */}
+      {inspectorTab !== 'none' && (
         <div
-          className="rt-backdrop-enter fixed inset-0 z-50 lg:hidden flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
-          onClick={() => setShowMobileCube(false)}
+          className="rt-backdrop-enter fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex justify-end"
+          onClick={() => setInspectorTab('none')}
         >
-          <div
-            className="rt-modal-enter neo-card p-4 w-full max-w-xs space-y-3"
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bảng thông tin Timer"
+            className="rt-modal-enter w-full max-w-[420px] h-full p-4 sm:p-5 flex flex-col gap-4 overflow-y-auto shadow-2xl border-l border-zinc-200/80"
+            style={{ backgroundColor: 'var(--rt-surface-strong)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase">Mô phỏng Scramble</span>
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-200/80">
+              <div className="inline-flex p-1 rounded-xl bg-zinc-500/8 gap-0.5 flex-wrap">
+                {(
+                  [
+                    { id: 'history', label: 'Phiên', icon: History },
+                    { id: 'ranking', label: 'BXH', icon: Trophy },
+                    { id: 'charts', label: 'Biểu đồ', icon: TrendingUp },
+                    { id: 'cube', label: '2D / 3D', icon: Box },
+                  ] as const
+                ).map((t) => {
+                  const Icon = t.icon;
+                  const active = inspectorTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setInspectorTab(t.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${
+                        active
+                          ? 'bg-zinc-900 text-white shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
-                onClick={() => setShowMobileCube(false)}
-                aria-label="Đóng"
-                className="neo-btn bg-white p-1.5"
+                onClick={() => setInspectorTab('none')}
+                aria-label="Đóng bảng thông tin"
+                className="neo-btn bg-white p-2 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-2 rounded-lg bg-zinc-500/8 font-mono text-xs font-bold text-center">
-              {scramble}
-            </div>
-            <div className="flex justify-center py-1">
-              <CubeNet2D scramble={scramble} stickerSize={16} />
-            </div>
-          </div>
+
+            {inspectorTab === 'history' && (
+              <div className="flex flex-col flex-1 min-h-0">
+                <div className="flex items-center justify-between gap-1.5 mb-3">
+                  <select
+                    value={activeSessionId}
+                    onChange={(e) => onSelectSession(e.target.value)}
+                    aria-label="Chọn phiên giải"
+                    className="neo-input text-xs py-1.5 flex-1 min-w-0"
+                  >
+                    {sessions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.solveCount})
+                      </option>
+                    ))}
+                  </select>
+                  {!isGuest && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setAddingSession((v) => !v)}
+                        className="neo-btn bg-white p-2"
+                        title="Tạo session mới"
+                        aria-label="Tạo session mới"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                      {sessions.length > 1 &&
+                        !sessions.find((s) => s.id === activeSessionId)?.isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSession(activeSessionId)}
+                            className="neo-btn bg-white text-red-600 p-2"
+                            title="Xóa session hiện tại"
+                            aria-label="Xóa session hiện tại"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                    </>
+                  )}
+                </div>
+
+                {addingSession && (
+                  <form onSubmit={handleAddSession} className="flex gap-1.5 mb-3">
+                    <input
+                      value={newSessionName}
+                      onChange={(e) => setNewSessionName(e.target.value)}
+                      placeholder="Tên session mới..."
+                      className="neo-input text-xs py-1.5 flex-1"
+                      autoFocus
+                    />
+                    <button
+                      type="submit"
+                      className="neo-btn px-3 py-1.5 text-xs"
+                      style={{ backgroundColor: 'var(--rt-accent)', color: 'var(--rt-accent-fg)' }}
+                    >
+                      Lưu
+                    </button>
+                  </form>
+                )}
+
+                <div className="grid grid-cols-12 text-[11px] font-medium text-zinc-500 px-2 pb-2 border-b border-zinc-200">
+                  <span className="col-span-2">#</span>
+                  <span className="col-span-4">Time</span>
+                  <span className="col-span-3">Ao5</span>
+                  <span className="col-span-3 text-right">Ao12</span>
+                </div>
+
+                <div className="overflow-y-auto divide-y divide-zinc-200/60 flex-1 mt-1">
+                  {solves.length === 0 ? (
+                    <div className="py-16 text-center text-xs font-medium text-zinc-500">
+                      Chưa có lượt giải nào trong phiên này.
+                    </div>
+                  ) : (
+                    solves.map((s, i) => {
+                      const num = solves.length - i;
+                      const isBest = stats.bestSingleMs !== null && s.effectiveMs === stats.bestSingleMs;
+                      return (
+                        <div
+                          key={s.id}
+                          className="grid grid-cols-12 items-center px-2 py-2 text-xs font-mono hover:bg-zinc-500/8 rounded-lg group"
+                        >
+                          <span className="col-span-2 text-zinc-500">#{num}</span>
+                          <span
+                            className={`col-span-4 font-semibold tab-nums ${
+                              s.penalty === 'DNF'
+                                ? 'text-red-500'
+                                : isBest
+                                  ? 'text-emerald-600'
+                                  : 'text-zinc-900'
+                            }`}
+                          >
+                            {formatSolveDisplay(s.effectiveMs, s.penalty)}
+                          </span>
+                          <span className="col-span-3 tab-nums text-zinc-500">
+                            {formatAverageDisplay(s.ao5Ms, s.ao5Dnf)}
+                          </span>
+                          <div className="col-span-3 flex items-center justify-end gap-1">
+                            <span className="tab-nums text-zinc-500 group-hover:hidden">
+                              {formatAverageDisplay(s.ao12Ms, s.ao12Dnf)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteSolve(s.id)}
+                              className="hidden group-hover:inline-flex text-red-500 cursor-pointer"
+                              title="Xóa lượt này"
+                              aria-label="Xóa lượt này"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {inspectorTab === 'ranking' && (
+              <div className="flex flex-col flex-1 min-h-0">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-500/8 mb-3">
+                  {(
+                    [
+                      { id: 'solves', label: 'Lượt' },
+                      { id: 'ao5', label: 'Ao5' },
+                      { id: 'ao12', label: 'Ao12' },
+                      { id: 'single', label: 'Single' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = rankMetric === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setRankMetric(tab.id)}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-zinc-900 text-white shadow-xs'
+                            : 'text-zinc-500 hover:text-zinc-900'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-12 text-[11px] font-medium text-zinc-500 px-2 pb-2 border-b border-zinc-200">
+                  <span className="col-span-2">#</span>
+                  <span className="col-span-6">Cuber</span>
+                  <span className="col-span-4 text-right">
+                    {rankMetric === 'solves'
+                      ? 'Số lượt'
+                      : rankMetric === 'ao5'
+                        ? 'Best Ao5'
+                        : rankMetric === 'ao12'
+                          ? 'Best Ao12'
+                          : 'Single'}
+                  </span>
+                </div>
+
+                <div className="overflow-y-auto divide-y divide-zinc-200/60 flex-1 mt-1">
+                  {rankLoading && rankEntries.length === 0 ? (
+                    <div className="py-16 text-center text-xs font-medium text-zinc-400">
+                      Đang tải bảng xếp hạng...
+                    </div>
+                  ) : rankError ? (
+                    <div className="py-14 px-3 text-center space-y-3">
+                      <p className="text-xs font-medium text-zinc-500">{rankError}</p>
+                      <button
+                        type="button"
+                        onClick={() => setRankReloadKey((k) => k + 1)}
+                        className="neo-btn bg-white px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" /> Thử lại
+                      </button>
+                    </div>
+                  ) : rankEntries.length === 0 ? (
+                    <div className="py-16 text-center text-xs font-medium text-zinc-500">
+                      Chưa có dữ liệu xếp hạng.
+                    </div>
+                  ) : (
+                    rankEntries.map((entry) => {
+                      const isMe =
+                        !isGuest &&
+                        playerName &&
+                        entry.displayName.toLowerCase() === playerName.toLowerCase();
+                      return (
+                        <div
+                          key={entry.userId}
+                          className={`grid grid-cols-12 items-center px-2 py-2 text-xs rounded-lg ${
+                            isMe ? 'bg-zinc-500/12 font-semibold' : 'hover:bg-zinc-500/6'
+                          }`}
+                        >
+                          <span
+                            className={`col-span-2 font-mono font-semibold ${
+                              entry.rank === 1
+                                ? 'text-amber-500'
+                                : entry.rank === 2
+                                  ? 'text-slate-400'
+                                  : entry.rank === 3
+                                    ? 'text-amber-700'
+                                    : 'text-zinc-500'
+                            }`}
+                          >
+                            #{entry.rank}
+                          </span>
+                          <div className="col-span-6 min-w-0 pr-1">
+                            <div className="truncate font-semibold text-zinc-900">
+                              {entry.displayName}
+                            </div>
+                            {rankMetric !== 'solves' && (
+                              <div className="text-[10px] text-zinc-400 font-mono truncate">
+                                {entry.totalSolves.toLocaleString()} lượt
+                              </div>
+                            )}
+                          </div>
+                          <span className="col-span-4 text-right font-mono font-semibold tab-nums text-zinc-900">
+                            {rankMetric === 'solves'
+                              ? `${entry.totalSolves.toLocaleString()}`
+                              : `${formatMs(entry.timeMs)}s`}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {inspectorTab === 'charts' && (
+              <div className="space-y-5">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">Biểu đồ tiến bộ (30 lượt gần nhất)</span>
+                    <div className="flex items-center gap-2.5 text-[11px] font-medium text-zinc-500">
+                      <span className="flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-[#3b82f6] inline-block" /> Single
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-[#ef4444] inline-block" /> Ao5
+                      </span>
+                    </div>
+                  </div>
+                  {chartData.length >= 2 ? (
+                    <Suspense
+                      fallback={
+                        <div className="h-44 flex items-center justify-center text-xs font-medium text-zinc-500">
+                          Đang tải biểu đồ...
+                        </div>
+                      }
+                    >
+                      <SolveTrendChart data={chartData} />
+                    </Suspense>
+                  ) : (
+                    <div className="py-10 text-center text-xs font-medium text-zinc-500 rounded-xl bg-zinc-500/6">
+                      Giải ít nhất 2 lượt để hiển thị biểu đồ tiến bộ
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2.5 pt-3 border-t border-zinc-200/80">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold">Phân bố ngưỡng thời gian</span>
+                    <span className="text-[11px] text-zinc-500">
+                      {timeDistribution.total} lượt hợp lệ
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {timeDistribution.buckets.map((b) => (
+                      <div key={b.label} className="grid grid-cols-12 items-center gap-2 text-xs">
+                        <span className="col-span-3 font-mono text-[11px] font-medium text-zinc-600">
+                          {b.label}
+                        </span>
+                        <div className="col-span-7 h-2 rounded-full bg-zinc-500/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{ width: `${b.pct}%`, backgroundColor: b.color }}
+                          />
+                        </div>
+                        <span className="col-span-2 font-mono text-[11px] font-medium text-zinc-500 text-right tab-nums">
+                          {b.pct}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {inspectorTab === 'cube' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">Mô phỏng Scramble hiện tại</span>
+                  <div className="inline-flex gap-0.5 p-0.5 rounded-lg bg-zinc-500/10">
+                    <button
+                      type="button"
+                      onClick={() => setCubePreviewMode('2d')}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                        cubePreviewMode === '2d' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
+                      }`}
+                    >
+                      2D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCubePreviewMode('3d')}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                        cubePreviewMode === '3d' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
+                      }`}
+                    >
+                      3D
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-zinc-500/8 font-mono text-xs font-medium text-center select-all">
+                  {scramble}
+                </div>
+
+                <div className="flex items-center justify-center py-2">
+                  {cubePreviewMode === '2d' ? (
+                    <CubeNet2D scramble={scramble} stickerSize={18} />
+                  ) : (
+                    <div className="w-full">
+                      <Suspense
+                        fallback={
+                          <div className="h-[240px] flex items-center justify-center text-xs font-medium text-zinc-500">
+                            Đang tải khối 3D...
+                          </div>
+                        }
+                      >
+                        <Cube3DPreview algorithm={scramble} category="pll" mode="scramble" />
+                      </Suspense>
+                    </div>
+                  )}
+                </div>
+
+                {cubePreviewMode === '2d' && (
+                  <p className="text-center text-[11px] text-zinc-500">
+                    Trắng trên · Xanh lá trước
+                  </p>
+                )}
+              </div>
+            )}
+          </aside>
         </div>
       )}
 

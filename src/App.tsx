@@ -1076,7 +1076,7 @@ export default function App() {
         }
         className={
           route.screen === 'timer'
-            ? 'rt-page-enter flex-1 min-w-0 max-w-[1440px] w-full mx-auto px-3 pt-3 pb-24 md:px-6 md:py-5'
+            ? 'rt-page-enter flex-1 min-w-0 max-w-[1200px] w-full mx-auto px-4 md:px-6 pt-4 pb-24 md:py-6 flex flex-col'
             : 'rt-page-enter flex-1 min-w-0 max-w-[1280px] w-full mx-auto px-4 pt-4 pb-24 md:px-6 md:py-6'
         }
       >
